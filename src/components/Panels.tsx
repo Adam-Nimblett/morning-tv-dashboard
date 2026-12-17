@@ -64,10 +64,10 @@ function Flagged({ board }: { board: Board }) {
         {board.flaggedEmails.map((email, index) => (
           <div className="r" key={`${email.sender}-${index}`}>
             <div className="l1">
-              <div className="n">{email.sender}</div>
+              <div className="n who">{email.sender}</div>
               <div className="meta">{email.source}</div>
             </div>
-            <div className="sub">{email.subject}</div>
+            <div className="sub subject">{email.subject}</div>
           </div>
         ))}
       </div>
