@@ -35,16 +35,25 @@ function assertPrivate(text, label) {
   }
 }
 
+function assertFrame(response, label) {
+  const frame = response.headers.get("x-frame-options");
+  const csp = response.headers.get("content-security-policy") ?? "";
+  assert(frame === "DENY" || frame === "DENY, DENY", `${label} X-Frame-Options ${frame}`);
+  assert(csp.includes("frame-ancestors 'none'"), `${label} frame-ancestors ${csp}`);
+}
+
 const home = await request("/");
 assert(home.status === 200, `home ${home.status}`);
 assert(home.text.includes("noindex, nofollow"), "home robots meta");
 assert(home.text.includes("Locked — enter view token or open your private bookmark URL"), "home lock screen");
 assertPrivate(home.text, "home");
+assertFrame(home, "home");
 
 const settingsPage = await request("/settings");
 assert(settingsPage.status === 200, `settings page ${settingsPage.status}`);
 assert(settingsPage.text.includes("Locked — enter view token or open your private bookmark URL"), "settings lock screen");
 assertPrivate(settingsPage.text, "settings page");
+assertFrame(settingsPage, "settings");
 
 const marked = "bookmark-token-must-stay-out-of-html";
 const bookmarked = await request(`/?token=${encodeURIComponent(marked)}`);
@@ -72,6 +81,20 @@ if (!view) {
   assert(open.status === 401, `unauthenticated GET /api/board should be 401, got ${open.status}`);
   assert(open.body?.error === "unauthorized", "unauthorized code");
   assertPrivate(open.text, "unauthenticated board");
+  assertFrame(open, "board");
+
+  const attacker = "203.0.113.10";
+  const owner = "203.0.113.20";
+  for (let attempt = 0; attempt < 39; attempt += 1) {
+    const miss = await request("/api/board", { headers: { "x-forwarded-for": `${attacker}, 10.0.0.1` } });
+    assert(miss.status === 401, `attacker attempt ${attempt} ${miss.status}`);
+  }
+  const lockedIp = await request("/api/board", { headers: { "x-forwarded-for": attacker } });
+  assert(lockedIp.status === 429, `attacker lockout ${lockedIp.status}`);
+  const ownerMiss = await request("/api/board", { headers: { "x-real-ip": owner } });
+  assert(ownerMiss.status === 401, `other client still unauthorized ${ownerMiss.status}`);
+  const ownerHit = await request("/api/board", { headers: { "x-real-ip": owner, "x-view-token": view } });
+  assert(ownerHit.status === 200, `other client still reads ${ownerHit.status}`);
 
   const wrong = await request(`/api/board?token=${encodeURIComponent("not-the-view-token")}`);
   assert(wrong.status === 401, `bad query token ${wrong.status}`);

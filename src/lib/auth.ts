@@ -4,19 +4,69 @@ import { createHash, timingSafeEqual } from "node:crypto";
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_FAILURES = 40;
 const MAX_TOKEN_LENGTH = 512;
+const MAX_BUCKETS = 1024;
+const MAX_IP_LENGTH = 64;
 
-type FailureBucket = { stamps: number[] };
+type FailureBucket = { stamps: number[]; touched: number };
+type LimitStore = { buckets: Map<string, FailureBucket> };
 
-function writeBucket(): FailureBucket {
-  const g = globalThis as unknown as { __morningAuthFails?: FailureBucket };
-  g.__morningAuthFails ??= { stamps: [] };
-  return g.__morningAuthFails;
+function limits(): { read: LimitStore; write: LimitStore } {
+  const g = globalThis as unknown as { __morningAuthLimits?: { read: LimitStore; write: LimitStore } };
+  g.__morningAuthLimits ??= {
+    read: { buckets: new Map() },
+    write: { buckets: new Map() },
+  };
+  return g.__morningAuthLimits;
 }
 
-function readBucket(): FailureBucket {
-  const g = globalThis as unknown as { __morningReadFails?: FailureBucket };
-  g.__morningReadFails ??= { stamps: [] };
-  return g.__morningReadFails;
+/**
+ * The first hop of X-Forwarded-For is the client the edge saw. X-Real-IP is
+ * the fallback. Anything else shares one local bucket so a missing header
+ * cannot invent a new map entry.
+ */
+function clientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  const firstHop = forwarded?.split(",")[0]?.trim() ?? "";
+  const real = request.headers.get("x-real-ip")?.trim() ?? "";
+  const candidate = (firstHop || real).slice(0, MAX_IP_LENGTH);
+  if (!/^[0-9a-fA-F:.]+$/.test(candidate)) return "unknown";
+  return candidate.toLowerCase();
+}
+
+function prune(store: LimitStore, now: number) {
+  for (const [ip, bucket] of store.buckets) {
+    bucket.stamps = bucket.stamps.filter((stamp) => now - stamp < WINDOW_MS);
+    if (bucket.stamps.length === 0 || now - bucket.touched >= WINDOW_MS) store.buckets.delete(ip);
+  }
+}
+
+function evictOldest(store: LimitStore) {
+  let oldestIp = "";
+  let oldest = Infinity;
+  for (const [ip, bucket] of store.buckets) {
+    if (bucket.touched < oldest) {
+      oldest = bucket.touched;
+      oldestIp = ip;
+    }
+  }
+  if (oldestIp) store.buckets.delete(oldestIp);
+}
+
+function bucketFor(store: LimitStore, ip: string): FailureBucket {
+  const now = Date.now();
+  const existing = store.buckets.get(ip);
+  if (existing) {
+    existing.stamps = existing.stamps.filter((stamp) => now - stamp < WINDOW_MS);
+    existing.touched = now;
+    return existing;
+  }
+  if (store.buckets.size >= MAX_BUCKETS) {
+    prune(store, now);
+    if (store.buckets.size >= MAX_BUCKETS) evictOldest(store);
+  }
+  const created: FailureBucket = { stamps: [], touched: now };
+  store.buckets.set(ip, created);
+  return created;
 }
 
 function digest(value: string): Buffer {
@@ -61,18 +111,15 @@ function readCandidates(request: Request): string[] {
 }
 
 function limited(bucket: FailureBucket): boolean {
-  const now = Date.now();
-  const recent = bucket.stamps.filter((stamp) => now - stamp < WINDOW_MS);
-  bucket.stamps = recent;
-  return recent.length >= MAX_FAILURES;
+  return bucket.stamps.length >= MAX_FAILURES;
 }
 
-function noteFailure(bucket: FailureBucket) {
+function noteFailure(bucket: FailureBucket): boolean {
   const now = Date.now();
-  const recent = bucket.stamps.filter((stamp) => now - stamp < WINDOW_MS);
-  recent.push(now);
-  bucket.stamps = recent;
-  return recent.length >= MAX_FAILURES;
+  bucket.stamps = bucket.stamps.filter((stamp) => now - stamp < WINDOW_MS);
+  bucket.stamps.push(now);
+  bucket.touched = now;
+  return bucket.stamps.length >= MAX_FAILURES;
 }
 
 function unauthorized(message: string): Response {
@@ -106,7 +153,7 @@ export function authorizeWrite(request: Request): Response | null {
     );
   }
 
-  const bucket = writeBucket();
+  const bucket = bucketFor(limits().write, clientIp(request));
   if (limited(bucket)) return rateLimited();
 
   const provided = writeCandidates(request);
@@ -139,7 +186,7 @@ export function authorizeRead(request: Request): Response | null {
     );
   }
 
-  const bucket = readBucket();
+  const bucket = bucketFor(limits().read, clientIp(request));
   if (limited(bucket)) return rateLimited();
 
   const apiKey = process.env.DASHBOARD_API_KEY?.trim() ?? "";

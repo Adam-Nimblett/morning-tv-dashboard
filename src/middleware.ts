@@ -6,13 +6,22 @@ import type { NextRequest } from "next/server";
  * but render the document without that query so the secret is not copied
  * into the HTML or the RSC payload.
  */
+function frameSafe(response: NextResponse) {
+  response.headers.set("X-Frame-Options", "DENY");
+  response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  return response;
+}
+
 export function middleware(request: NextRequest) {
-  if (!request.nextUrl.searchParams.has("token")) return NextResponse.next();
-  const url = request.nextUrl.clone();
-  url.searchParams.delete("token");
-  return NextResponse.rewrite(url);
+  const page = request.nextUrl.pathname === "/" || request.nextUrl.pathname === "/settings";
+  if (page && request.nextUrl.searchParams.has("token")) {
+    const url = request.nextUrl.clone();
+    url.searchParams.delete("token");
+    return frameSafe(NextResponse.rewrite(url));
+  }
+  return frameSafe(NextResponse.next());
 }
 
 export const config = {
-  matcher: ["/", "/settings"],
+  matcher: ["/", "/settings", "/api/:path*"],
 };
