@@ -1,5 +1,6 @@
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3456";
 const key = process.env.API_KEY ?? "";
+const view = process.env.VIEW_TOKEN ?? "";
 
 const failures = [];
 
@@ -26,7 +27,78 @@ function authHeaders(token = key) {
   };
 }
 
-const board = await request("/api/board");
+const PRIVATE = ["Tampa", "Steve McClure", "Haven Design", "Partly Cloudy", "TriNet", "Grronkão", "Studio Shoot"];
+
+function assertPrivate(text, label) {
+  for (const secret of PRIVATE) {
+    assert(!text.includes(secret), `${label} leaks ${secret}`);
+  }
+}
+
+const home = await request("/");
+assert(home.status === 200, `home ${home.status}`);
+assert(home.text.includes("noindex, nofollow"), "home robots meta");
+assert(home.text.includes("Locked — enter view token or open your private bookmark URL"), "home lock screen");
+assertPrivate(home.text, "home");
+
+const settingsPage = await request("/settings");
+assert(settingsPage.status === 200, `settings page ${settingsPage.status}`);
+assert(settingsPage.text.includes("Locked — enter view token or open your private bookmark URL"), "settings lock screen");
+assertPrivate(settingsPage.text, "settings page");
+
+const marked = "bookmark-token-must-stay-out-of-html";
+const bookmarked = await request(`/?token=${encodeURIComponent(marked)}`);
+assert(bookmarked.status === 200, `bookmark page ${bookmarked.status}`);
+assert(!bookmarked.text.includes(marked), "bookmark token echoed in html");
+assertPrivate(bookmarked.text, "bookmark page");
+
+const robots = await request("/robots.txt");
+assert(robots.status === 200, `robots ${robots.status}`);
+assert(/Disallow:\s*\//.test(robots.text), "robots disallows all");
+
+let board;
+if (!view) {
+  board = await request("/api/board");
+  assert(board.status === 503, `GET /api/board without a view token should be 503, got ${board.status}`);
+  assert(board.body?.error === "reads_locked", "reads_locked code");
+  assertPrivate(board.text, "locked board");
+  if (key) {
+    const withKey = await request("/api/board", { headers: { authorization: `Bearer ${key}` } });
+    assert(withKey.status === 503, `API key cannot open reads while the view token is unset, got ${withKey.status}`);
+    assertPrivate(withKey.text, "board with api key while locked");
+  }
+} else {
+  const open = await request("/api/board");
+  assert(open.status === 401, `unauthenticated GET /api/board should be 401, got ${open.status}`);
+  assert(open.body?.error === "unauthorized", "unauthorized code");
+  assertPrivate(open.text, "unauthenticated board");
+
+  const wrong = await request(`/api/board?token=${encodeURIComponent("not-the-view-token")}`);
+  assert(wrong.status === 401, `bad query token ${wrong.status}`);
+  assertPrivate(wrong.text, "bad query token");
+
+  const headerToken = await request("/api/board", { headers: { "x-view-token": view } });
+  assert(headerToken.status === 200, `x-view-token ${headerToken.status}`);
+  const bearerToken = await request("/api/board", { headers: { authorization: `Bearer ${view}` } });
+  assert(bearerToken.status === 200, `view bearer ${bearerToken.status}`);
+
+  board = await request(`/api/board?token=${encodeURIComponent(view)}`);
+  assert(board.status === 200, `GET /api/board?token status ${board.status}`);
+  if (key) {
+    const byKey = await request("/api/board", { headers: { authorization: `Bearer ${key}` } });
+    assert(byKey.status === 200, `api key read ${byKey.status}`);
+    const byHeader = await request("/api/board", { headers: { "x-api-key": key } });
+    assert(byHeader.status === 200, `x-api-key read ${byHeader.status}`);
+    const viewWrite = await request("/api/snapshot", {
+      method: "POST",
+      headers: authHeaders(view),
+      body: JSON.stringify({ weather: { location: "Tampa", condition: "Clear", icon: "clear", tempC: 1, highC: 2, lowC: 0 } }),
+    });
+    assert(viewWrite.status === 401, `view token must not authorize writes, got ${viewWrite.status}`);
+  }
+}
+
+if (view) {
 assert(board.status === 200, `GET /api/board status ${board.status}`);
 assert(board.headers.get("cache-control") === "no-store", "board is not cache-control no-store");
 assert(board.body?.timezone === "America/New_York", "timezone");
@@ -55,6 +127,7 @@ const synced = new Intl.DateTimeFormat("en-US", {
 }).format(new Date(board.body.lastSyncedAt));
 assert(synced === "07:55" || synced === "7:55", `synced clock ${synced}`);
 assert(!board.text.includes("DASHBOARD_API_KEY"), "board does not leak the secret name value");
+}
 
 const locked = await request("/api/snapshot", {
   method: "POST",
@@ -225,4 +298,4 @@ if (failures.length) {
   console.error(failures.map((item) => `- ${item}`).join("\n"));
   process.exit(1);
 }
-console.log(key ? "api tests passed (writes)" : "api tests passed (locked writes)");
+console.log(view ? (key ? "api tests passed (reads and writes)" : "api tests passed (reads, locked writes)") : "api tests passed (locked reads)");

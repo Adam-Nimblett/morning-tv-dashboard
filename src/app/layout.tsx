@@ -18,6 +18,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <head>
+        <meta name="robots" content="noindex, nofollow" />
+        <meta name="referrer" content="no-referrer" />
         <link rel="preload" href="/tvos-backdrop.jpg" as="image" />
       </head>
       <body>{children}</body>

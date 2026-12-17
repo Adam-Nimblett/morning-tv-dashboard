@@ -3,12 +3,21 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Board } from "@/lib/types";
 import { displayDegrees, formatClock, formatDate, formatSync, refreshLabel, weatherDetail } from "@/lib/format";
+import { fetchBoard } from "@/lib/view-session";
 import { Backdrop } from "./Backdrop";
 import { WeatherIcon } from "./WeatherIcon";
 import { WidgetDock } from "./Panels";
 import "./dashboard.css";
 
-export function Dashboard({ initial }: { initial: Board }) {
+export function Dashboard({
+  initial,
+  viewToken,
+  onLock,
+}: {
+  initial: Board;
+  viewToken: string;
+  onLock: () => void;
+}) {
   const [board, setBoard] = useState(initial);
   const [now, setNow] = useState(() => new Date());
   const [mode, setMode] = useState<"stage" | "stack">("stage");
@@ -20,17 +29,20 @@ export function Dashboard({ initial }: { initial: Board }) {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      const response = await fetch("/api/board", { cache: "no-store" });
-      if (!response.ok) throw new Error(String(response.status));
-      const next = (await response.json()) as Board;
-      setBoard(next);
+      const result = await fetchBoard(viewToken);
+      if (!result.ok) {
+        if (result.status === 401 || result.status === 503) onLock();
+        else setOffline(true);
+        return;
+      }
+      setBoard(result.board);
       setOffline(false);
     } catch {
       setOffline(true);
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [onLock, viewToken]);
 
   useEffect(() => {
     const tick = () => setNow(new Date());
