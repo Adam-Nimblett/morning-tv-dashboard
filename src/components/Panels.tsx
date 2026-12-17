@@ -52,7 +52,11 @@ function Today({ board }: { board: Board }) {
   );
 }
 
+const FLAGGED_LIMIT = 5;
+
 function Flagged({ board }: { board: Board }) {
+  const emails = board.flaggedEmails.slice(0, FLAGGED_LIMIT);
+  const extra = board.flaggedEmails.length - emails.length;
   return (
     <section className="p" aria-label="Flagged">
       <div className="h">
@@ -60,8 +64,8 @@ function Flagged({ board }: { board: Board }) {
         <i>{countLabel(board.flaggedEmails.length, "email", "emails")}</i>
       </div>
       <div className="rows">
-        {board.flaggedEmails.length === 0 ? <div className="empty">No flagged mail</div> : null}
-        {board.flaggedEmails.map((email, index) => (
+        {emails.length === 0 ? <div className="empty">No flagged mail</div> : null}
+        {emails.map((email, index) => (
           <div className="r" key={`${email.sender}-${index}`}>
             <div className="l1">
               <div className="n who">{email.sender}</div>
@@ -70,6 +74,7 @@ function Flagged({ board }: { board: Board }) {
             <div className="sub subject">{email.subject}</div>
           </div>
         ))}
+        {extra > 0 ? <div className="more">+{extra} more</div> : null}
       </div>
     </section>
   );

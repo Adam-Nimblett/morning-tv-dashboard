@@ -140,6 +140,10 @@ assert(Array.isArray(board.body?.customWidgets) && board.body.customWidgets.leng
 assert(board.body?.settings?.tempUnit === "c", "default celsius");
 assert(board.body?.settings?.refreshSeconds === 300, "default refresh");
 assert(board.body?.settings?.backdrop === "predawn", "default backdrop");
+assert(
+  JSON.stringify(board.body?.settings?.widgetOrder) === JSON.stringify(["today", "bots", "flagged"]),
+  `widget order ${JSON.stringify(board.body?.settings?.widgetOrder)}`,
+);
 assert(board.body?.isSample === true, "sample flag");
 assert(typeof board.body?.lastSyncedAt === "string", "lastSyncedAt");
 const synced = new Intl.DateTimeFormat("en-US", {
@@ -302,7 +306,7 @@ if (!key) {
       tempUnit: "c",
       refreshSeconds: 300,
       backdrop: "predawn",
-      widgetOrder: ["today", "flagged", "bots"],
+      widgetOrder: ["today", "bots", "flagged"],
       hiddenWidgets: [],
     }),
   });

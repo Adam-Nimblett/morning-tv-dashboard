@@ -1,6 +1,6 @@
 import type { Board, TempUnit, Weather } from "./types";
 
-export const CORE_WIDGET_IDS = ["today", "flagged", "bots"] as const;
+export const CORE_WIDGET_IDS = ["today", "bots", "flagged"] as const;
 
 export const BACKDROPS = [
   { id: "predawn", label: "Pre-dawn Bay" },

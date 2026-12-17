@@ -36,7 +36,7 @@ create table if not exists settings (
   temp_unit text not null default 'c' check (temp_unit in ('c', 'f')),
   refresh_seconds integer not null default 300 check (refresh_seconds in (60, 300, 900)),
   backdrop text not null default 'predawn' check (backdrop in ('predawn', 'slate', 'dusk', 'midnight')),
-  widget_order jsonb not null default '["today","flagged","bots"]'::jsonb,
+  widget_order jsonb not null default '["today","bots","flagged"]'::jsonb,
   hidden_widgets jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now()
 );
@@ -117,7 +117,7 @@ values (
   'c',
   300,
   'predawn',
-  '["today","flagged","bots"]'::jsonb,
+  '["today","bots","flagged"]'::jsonb,
   '[]'::jsonb
 )
 on conflict (id) do nothing;

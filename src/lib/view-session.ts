@@ -2,6 +2,35 @@ import type { Board } from "./types";
 
 export const VIEW_TOKEN_KEY = "morningBoard.viewToken";
 
+const STORED_ORDER_SWAPS: Record<string, string[]> = {
+  "today,flagged,bots": ["today", "bots", "flagged"],
+  "schedule,emails,bots": ["schedule", "bots", "emails"],
+};
+
+/** Rewrite a saved widget order only when it is still the old default. */
+export function migrateStoredWidgetOrder(): void {
+  try {
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (!key || key === VIEW_TOKEN_KEY) continue;
+      const raw = window.localStorage.getItem(key);
+      if (!raw) continue;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== "string")) continue;
+      const next = STORED_ORDER_SWAPS[parsed.join(",")];
+      if (!next) continue;
+      window.localStorage.setItem(key, JSON.stringify(next));
+    }
+  } catch {
+    // Storage can be blocked. The server order still applies.
+  }
+}
+
 export function readStoredViewToken(): string {
   try {
     return window.localStorage.getItem(VIEW_TOKEN_KEY)?.trim() ?? "";

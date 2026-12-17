@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Board } from "@/lib/types";
-import { clearViewToken, fetchBoard, readStoredViewToken, rememberViewToken } from "@/lib/view-session";
+import { clearViewToken, fetchBoard, migrateStoredWidgetOrder, readStoredViewToken, rememberViewToken } from "@/lib/view-session";
 import { Dashboard } from "./Dashboard";
 import { LockScreen } from "./LockScreen";
 import { SettingsForm } from "./SettingsForm";
@@ -12,6 +12,7 @@ export function BoardGate({ view }: { view: "board" | "settings" }) {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
+    migrateStoredWidgetOrder();
     const url = new URL(window.location.href);
     const fromUrl = url.searchParams.get("token")?.trim() ?? "";
     const candidate = fromUrl || readStoredViewToken();

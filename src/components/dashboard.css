@@ -276,6 +276,14 @@
   font-size: 22px;
   font-weight: 500;
 }
+.more {
+  flex: none;
+  padding: 12px 0 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(205, 218, 240, 0.8);
+  font-size: 18px;
+  font-weight: 500;
+}
 .metrics {
   flex: 1;
   display: grid;
@@ -398,6 +406,7 @@
 .is-stack .h i, .is-stack .meta { font-size: 15px; }
 .is-stack .indent { padding-left: 80px; }
 .is-stack .empty { min-height: 52px; font-size: 16px; }
+.is-stack .more { font-size: 15px; padding: 10px 0 4px; }
 .is-stack .mv { font-size: 28px; }
 .is-stack .ml { font-size: 15px; }
 .is-stack .md { font-size: 14px; }
@@ -463,6 +472,7 @@
   .viewport:not(.is-stack) .wxs { font-size: 26px; }
   .viewport:not(.is-stack) .day { font-size: 26px; }
   .viewport:not(.is-stack) .foot { font-size: 20px; }
+  .viewport:not(.is-stack) .more { font-size: 20px; }
   .viewport:not(.is-stack) .dock.crowded .n { font-size: 20px; }
   .viewport:not(.is-stack) .dock.crowded .t { font-size: 18px; }
   .viewport:not(.is-stack) .dock.crowded .sub { font-size: 16px; }
