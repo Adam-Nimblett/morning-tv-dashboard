@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="BoardFetchTask" extends="Task">
+  <interface>
+    <field id="requestUrl" type="string" value="https://morning-board.apps.grok.bot/api/board" />
+    <field id="viewToken" type="string" value="" />
+    <field id="started" type="boolean" value="false" />
+    <field id="responseCode" type="integer" value="0" />
+    <field id="body" type="string" value="" />
+    <field id="errorReason" type="string" value="" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/BoardFetchTask.brs" />
+</component>

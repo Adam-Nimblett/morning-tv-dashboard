@@ -32,6 +32,8 @@ interface StateRow {
   flagged_emails: unknown;
   is_sample: unknown;
   last_synced_at: unknown;
+  commute: unknown;
+  alerts: unknown;
 }
 
 interface UpdateRow {
@@ -42,6 +44,7 @@ interface UpdateRow {
   status_label: string | null;
   timestamp: unknown;
   expires_at: unknown;
+  detail: string | null;
 }
 
 interface WidgetRow {
@@ -58,6 +61,9 @@ interface SettingsRow {
   backdrop: string;
   widget_order: unknown;
   hidden_widgets: unknown;
+  night_dim: unknown;
+  night_dim_hour: unknown;
+  night_dim_until: unknown;
 }
 
 const memory = globalThis as unknown as { morningLastBoard?: Board };
@@ -79,7 +85,7 @@ async function readBoard(): Promise<Board> {
   const [state] = await sql<StateRow>("select * from board_state where id = 1");
   if (!state) throw new Error("board_state is missing");
   const updates = await sql<UpdateRow>(
-    `select id, bot, summary, needs_attention, status_label, timestamp, expires_at
+    `select id, bot, summary, needs_attention, status_label, timestamp, expires_at, detail
      from bot_updates
      where expires_at is null or expires_at > now()
      order by needs_attention desc, position asc, created_at asc`,
@@ -101,6 +107,8 @@ async function readBoard(): Promise<Board> {
     settings: asSettings(settings),
     lastSyncedAt: asIso(state.last_synced_at),
     isSample: asBool(state.is_sample),
+    commute: asCommute(state.commute),
+    alerts: asAlerts(state.alerts),
   };
   board.customWidgets = sortWidgets(board.customWidgets, board.settings.widgetOrder);
   return board;
@@ -116,6 +124,8 @@ export async function applySnapshot(input: unknown): Promise<{ ok: true; board: 
          day_type = $2::jsonb,
          schedule = $3::jsonb,
          flagged_emails = $4::jsonb,
+         commute = $5::jsonb,
+         alerts = $6::jsonb,
          is_sample = false,
          last_synced_at = now(),
          updated_at = now()
@@ -125,6 +135,8 @@ export async function applySnapshot(input: unknown): Promise<{ ok: true; board: 
       JSON.stringify(snap.dayType),
       JSON.stringify(snap.schedule),
       JSON.stringify(snap.flaggedEmails),
+      snap.commute ? JSON.stringify(snap.commute) : null,
+      JSON.stringify(snap.alerts),
     ],
   );
   if (snap.customWidgets) {
@@ -230,6 +242,9 @@ export async function updateSettings(input: unknown): Promise<{ ok: true; board:
          backdrop = $3,
          widget_order = $4::jsonb,
          hidden_widgets = $5::jsonb,
+         night_dim = $6,
+         night_dim_hour = $7,
+         night_dim_until = $8,
          updated_at = now()
      where id = 1`,
     [
@@ -238,6 +253,9 @@ export async function updateSettings(input: unknown): Promise<{ ok: true; board:
       settings.backdrop,
       JSON.stringify(settings.widgetOrder),
       JSON.stringify(settings.hiddenWidgets),
+      settings.nightDim,
+      settings.nightDimHour,
+      settings.nightDimUntil,
     ],
   );
   return { ok: true, board: await getBoard() };
@@ -245,9 +263,9 @@ export async function updateSettings(input: unknown): Promise<{ ok: true; board:
 
 async function writeUpdate(update: BotUpdateInput): Promise<void> {
   await sql(
-    `insert into bot_updates (id, bot, summary, needs_attention, status_label, timestamp, expires_at, position)
+    `insert into bot_updates (id, bot, summary, needs_attention, status_label, timestamp, expires_at, detail, position)
      values (
-       $1, $2, $3, $4, $5, $6, $7,
+       $1, $2, $3, $4, $5, $6, $7, $8,
        (select coalesce(max(position), 0) + 1 from bot_updates)
      )
      on conflict (id) do update set
@@ -256,7 +274,8 @@ async function writeUpdate(update: BotUpdateInput): Promise<void> {
        needs_attention = excluded.needs_attention,
        status_label = excluded.status_label,
        timestamp = excluded.timestamp,
-       expires_at = excluded.expires_at`,
+       expires_at = excluded.expires_at,
+       detail = excluded.detail`,
     [
       update.id,
       update.bot,
@@ -265,6 +284,7 @@ async function writeUpdate(update: BotUpdateInput): Promise<void> {
       update.statusLabel,
       update.timestamp,
       update.expiresAt,
+      update.detail || null,
     ],
   );
 }
@@ -314,7 +334,49 @@ function asWeather(value: unknown): Weather {
     tempC: tempC ?? 0,
     highC: asNumber(row.highC),
     lowC: asNumber(row.lowC),
+    hourly: asHourly(row.hourly),
+    rainNote: asString(row.rainNote) || undefined,
   };
+}
+
+function hourOr(value: unknown, fallback: number): number {
+  const hour = asNumber(value);
+  if (hour === null || !Number.isInteger(hour) || hour < 0 || hour > 23) return fallback;
+  return hour;
+}
+
+function asHourly(value: unknown): Weather["hourly"] {
+  const slots = asArray(value).flatMap((entry) => {
+    const row = asObject(entry);
+    const time = asString(row.time);
+    const tempC = asNumber(row.tempC);
+    const precip = asNumber(row.precipChance);
+    if (!time || tempC === null) return [];
+    return [{ time, tempC, precipChance: precip === null ? 0 : precip }];
+  });
+  return slots.length ? slots : undefined;
+}
+
+function asCommute(value: unknown): Board["commute"] {
+  const row = asObject(value);
+  const destination = asString(row.destination);
+  const minutes = asNumber(row.minutes);
+  if (!destination && minutes === null) return null;
+  return {
+    destination,
+    minutes: minutes ?? 0,
+    updatedAt: asIso(row.updatedAt) ?? "",
+  };
+}
+
+function asAlerts(value: unknown): Board["alerts"] {
+  return asArray(value).flatMap((entry) => {
+    const row = asObject(entry);
+    const title = asString(row.title);
+    if (!title) return [];
+    const severity = row.severity === "watch" || row.severity === "urgent" ? row.severity : "info";
+    return [{ title, detail: asString(row.detail), source: asString(row.source), severity }];
+  });
 }
 
 function asDayType(value: unknown): DayType {
@@ -329,7 +391,18 @@ function asSchedule(value: unknown): ScheduleItem[] {
     const title = asString(row.title);
     if (!time || !title) return [];
     const flag = row.flag === "optional" || row.flag === "hard-block" ? row.flag : null;
-    return [{ time, title, flag }];
+    const attendees = asArray(row.attendees).flatMap((name) => (typeof name === "string" && name.trim() ? [name.trim()] : []));
+    return [{
+      time,
+      title,
+      flag,
+      endTime: asString(row.endTime) || undefined,
+      location: asString(row.location) || undefined,
+      calendar: asString(row.calendar) || undefined,
+      organizer: asString(row.organizer) || undefined,
+      attendees: attendees.length ? attendees : undefined,
+      notes: asString(row.notes) || undefined,
+    }];
   });
 }
 
@@ -340,7 +413,13 @@ function asEmails(value: unknown): FlaggedEmail[] {
     const subject = asString(row.subject);
     const source = row.source === "Gmail" || row.source === "Outlook" ? row.source : null;
     if (!sender || !subject || !source) return [];
-    return [{ sender, subject, source }];
+    return [{
+      sender,
+      subject,
+      source,
+      preview: asString(row.preview) || undefined,
+      receivedAt: asIso(row.receivedAt) ?? undefined,
+    }];
   });
 }
 
@@ -353,6 +432,7 @@ function asUpdate(row: UpdateRow): BotUpdate {
     statusLabel: row.status_label,
     timestamp: asIso(row.timestamp) ?? new Date(0).toISOString(),
     expiresAt: asIso(row.expires_at),
+    detail: asString(row.detail) || undefined,
   };
 }
 
@@ -381,14 +461,17 @@ function asWidget(row: WidgetRow): CustomWidget | null {
 function asSettings(row: SettingsRow): Settings {
   const tempUnit = row.temp_unit === "f" ? "f" : "c";
   const refreshSeconds = row.refresh_seconds === 60 || row.refresh_seconds === 900 ? row.refresh_seconds : 300;
-  const backdrop =
-    row.backdrop === "slate" || row.backdrop === "dusk" || row.backdrop === "midnight" ? row.backdrop : "predawn";
+  const known = new Set(["predawn", "slate", "dusk", "midnight", "mountains", "skyline"]);
+  const backdrop = known.has(row.backdrop) ? (row.backdrop as Settings["backdrop"]) : "predawn";
+  const nightDim = row.night_dim === undefined || row.night_dim === null ? true : asBool(row.night_dim);
+  const nightDimHour = hourOr(row.night_dim_hour, 21);
+  const nightDimUntil = hourOr(row.night_dim_until, 6);
   const widgetOrder = asArray(row.widget_order).flatMap((entry) => (typeof entry === "string" ? [entry] : []));
   for (const id of CORE_WIDGET_IDS) {
     if (!widgetOrder.includes(id)) widgetOrder.push(id);
   }
   const hiddenWidgets = asArray(row.hidden_widgets).flatMap((entry) => (typeof entry === "string" ? [entry] : []));
-  return { tempUnit, refreshSeconds, backdrop, widgetOrder, hiddenWidgets };
+  return { tempUnit, refreshSeconds, backdrop, widgetOrder, hiddenWidgets, nightDim, nightDimHour, nightDimUntil };
 }
 
 function asObject(value: unknown): Record<string, unknown> {

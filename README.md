@@ -36,7 +36,7 @@ Locally the board is stored in `.pglite`. The published app uses its hosted Post
 | DELETE | `/api/updates/:id` | Dismiss a bot update. |
 | POST | `/api/widgets` | Upsert a custom widget (`list`, `metrics`, or `text`). |
 | DELETE | `/api/widgets/:id` | Remove a custom widget. |
-| PUT | `/api/settings` | `tempUnit` (`c` or `f`), `refreshSeconds` (`60`, `300`, `900`), `backdrop`, `widgetOrder`, `hiddenWidgets`. |
+| PUT | `/api/settings` | `tempUnit` (`c` or `f`), `refreshSeconds` (`60`, `300`, `900`), `backdrop` (`predawn`, `midnight`, `mountains`, `skyline`, `dusk`, `slate`), `nightDim`, `nightDimHour` (`0`–`23`, default `21`), `nightDimUntil` (`0`–`23`, default `6`), `widgetOrder`, `hiddenWidgets`. |
 
 Successful writes return the same board object as `GET /api/board`.
 
@@ -44,12 +44,58 @@ Temperatures are Celsius numbers: `tempC`, `highC`, `lowC`.
 
 ```json
 {
-  "weather": { "location": "Tampa", "condition": "Partly Cloudy", "icon": "partly-cloudy", "tempC": 22, "highC": 26, "lowC": 17 },
+  "weather": {
+    "location": "Tampa",
+    "condition": "Partly Cloudy",
+    "icon": "partly-cloudy",
+    "tempC": 22,
+    "highC": 26,
+    "lowC": 17,
+    "rainNote": "Rain 40% at 2p",
+    "hourly": [{ "time": "9a", "tempC": 21, "precipChance": 10 }]
+  },
   "dayType": { "name": "Haven Design", "mode": "Onsite" },
-  "schedule": [{ "time": "2:00", "title": "Studio Shoot Prep", "flag": "hard-block" }],
-  "flaggedEmails": [{ "sender": "Ada", "source": "Gmail", "subject": "Assets" }]
+  "commute": { "destination": "Haven", "minutes": 28, "updatedAt": "2026-12-18T07:40:00-05:00" },
+  "alerts": [{ "title": "Greenway inventory logger failed", "detail": "Friday run did not finish", "source": "Dino", "severity": "urgent" }],
+  "schedule": [{
+    "time": "2:00",
+    "endTime": "3:30",
+    "title": "Studio Shoot Prep",
+    "flag": "hard-block",
+    "location": "Studio B",
+    "calendar": "Work",
+    "organizer": "Ada",
+    "attendees": ["Ada", "Noah"],
+    "notes": "Call sheet is in the thread."
+  }],
+  "flaggedEmails": [{
+    "sender": "Ada",
+    "source": "Gmail",
+    "subject": "Assets",
+    "receivedAt": "2026-12-18T07:12:00-05:00",
+    "preview": "Revised homepage files are attached."
+  }]
 }
 ```
+
+Optional snapshot fields the refresh routine may send. Omit a field when you have nothing to say; empty `alerts` hides the strip, and `commute` is shown only on Haven onsite days or BMP in-office days.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `weather.hourly` | `{ time, tempC, precipChance }[]` | Compact hourly line. `tempC` is Celsius. `precipChance` is 0–100. |
+| `weather.rainNote` | string | Rain callout. If omitted, the board uses the highest `precipChance` at or above 30. |
+| `schedule[].endTime` | string | Clock time such as `3:30`. |
+| `schedule[].location` | string | Where the event is. |
+| `schedule[].calendar` | string | Calendar name. |
+| `schedule[].organizer` | string | Organizer name. |
+| `schedule[].attendees` | string[] | People on the event. |
+| `schedule[].notes` | string | Body preview. |
+| `flaggedEmails[].receivedAt` | ISO timestamp | When the message arrived. |
+| `flaggedEmails[].preview` | string | Snippet. |
+| `commute` | `{ destination, minutes, updatedAt }` or null | Drive time. Hidden unless the day is Haven onsite or BMP in-office. |
+| `alerts` | `{ title, detail, source, severity }[]` | Urgent strip. `severity` is `info`, `watch`, or `urgent`. Hidden when empty or omitted. |
+
+Bot updates are not part of the snapshot. `POST /api/updates` accepts an optional `detail` string for the longer bot card, alongside `summary` and `statusLabel`.
 
 ```json
 {
@@ -73,6 +119,6 @@ Temperatures are Celsius numbers: `tempC`, `highC`, `lowC`.
 }
 ```
 
-On the board, Enter, Space, or R refreshes immediately. Otherwise the screen polls at `settings.refreshSeconds` (five minutes by default). The clock is the live America/New_York time.
+On the board, Enter, Space, or R refreshes immediately. Otherwise the screen polls at `settings.refreshSeconds` (five minutes by default). The clock is the live America/New_York time. A snapshot older than 90 minutes is marked stale. Night dim starts at `settings.nightDimHour` (21 by default) and lifts at `settings.nightDimUntil` (6 by default) when `settings.nightDim` is true.
 
 Clients, including a future BrightScript channel, should render `customWidgets` that are not listed in `settings.hiddenWidgets`, in `settings.widgetOrder`.

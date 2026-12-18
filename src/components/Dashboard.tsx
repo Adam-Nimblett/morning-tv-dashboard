@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Board } from "@/lib/types";
-import { displayDegrees, formatClock, formatDate, formatSync, refreshLabel, weatherDetail } from "@/lib/format";
+import { displayDegrees, formatClock, formatDate, refreshLabel, weatherDetail } from "@/lib/format";
+import { commuteText, hourlyLine, isNightDim, rainCallout, syncPhrase } from "@/lib/present";
 import { fetchBoard } from "@/lib/view-session";
+import { WidgetDock, type BoardDetail } from "./Panels";
 import { Backdrop } from "./Backdrop";
 import { WeatherIcon } from "./WeatherIcon";
-import { WidgetDock } from "./Panels";
 import "./dashboard.css";
 
 export function Dashboard({
@@ -25,6 +26,7 @@ export function Dashboard({
   const [ready, setReady] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
+  const [detail, setDetail] = useState<BoardDetail | null>(null);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -93,13 +95,12 @@ export function Dashboard({
   const clock = formatClock(now, timeZone);
   const degrees = displayDegrees(board.weather.tempC, board.settings.tempUnit);
   const unit = board.settings.tempUnit === "f" ? "F" : "C";
-  const sync = offline
-    ? "Couldn't refresh"
-    : refreshing
-      ? "Refreshing"
-      : board.lastSyncedAt
-        ? `Synced ${formatSync(board.lastSyncedAt, timeZone)}`
-        : "Not synced yet";
+  const freshness = syncPhrase(board, now);
+  const sync = offline ? `Couldn't refresh · ${freshness.text}` : refreshing ? "Refreshing" : freshness.text;
+  const commute = commuteText(board);
+  const hours = hourlyLine(board.weather, board.settings.tempUnit);
+  const rain = rainCallout(board.weather);
+  const night = isNightDim(now, timeZone, board.settings.nightDim, board.settings.nightDimHour, board.settings.nightDimUntil);
 
   return (
     <div className={mode === "stack" ? "viewport is-stack" : "viewport"} style={{ visibility: ready ? "visible" : "hidden" }}>
@@ -113,10 +114,11 @@ export function Dashboard({
               <span suppressHydrationWarning>{clock.period}</span>
             </div>
             <div className="date" suppressHydrationWarning>{formatDate(now, timeZone)}</div>
-            {board.dayType.name ? (
+            {board.dayType.name || commute ? (
               <div className="day">
-                <b>{board.dayType.name}</b>
+                {board.dayType.name ? <b>{board.dayType.name}</b> : null}
                 {board.dayType.mode ? ` · ${board.dayType.mode}` : ""}
+                {commute ? <span className="commute"> · {commute}</span> : null}
               </div>
             ) : null}
           </div>
@@ -127,12 +129,36 @@ export function Dashboard({
                 {degrees}°<span>{unit}</span>
               </div>
             </div>
-            <div className="wxs">{weatherDetail(board.weather, board.settings.tempUnit)}</div>
+            <div className="wxs">{weatherDetail(board.weather, board.settings.tempUnit)}{rain ? ` · ${rain}` : ""}</div>
+            {hours ? <div className="hourly">{hours}</div> : null}
           </div>
         </header>
-        <WidgetDock board={board} />
+        {board.alerts.length > 0 ? (
+          <div className="alerts" role="status">
+            {board.alerts.map((alert) => (
+              <p key={`${alert.source}-${alert.title}`}>
+                <b>{alert.title}</b>
+                {alert.detail ? ` ${alert.detail}` : ""}
+                {alert.source ? <span> · {alert.source}</span> : null}
+              </p>
+            ))}
+          </div>
+        ) : null}
+        <WidgetDock board={board} now={now} onOpen={setDetail} />
+        {night ? <div className="night-veil" /> : null}
+        {detail ? (
+          <div className="detail" role="dialog" aria-modal="true" aria-label={detail.title}>
+            <button className="detail-backdrop" type="button" aria-label="Close detail" onClick={() => setDetail(null)} />
+            <div className="detail-card">
+              <p className="detail-kicker">{detail.kicker}</p>
+              <h2>{detail.title}</h2>
+              {detail.lines.map((line) => <p key={line}>{line}</p>)}
+              <button className="text-btn" type="button" onClick={() => setDetail(null)}>Close</button>
+            </div>
+          </div>
+        ) : null}
         <footer className="foot">
-          <div>
+          <div className={freshness.stale ? "stale" : undefined}>
             {sync} · Auto-refresh {refreshLabel(board.settings.refreshSeconds)}
           </div>
           <div className="foot-right">
