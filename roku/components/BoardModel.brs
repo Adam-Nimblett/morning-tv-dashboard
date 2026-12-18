@@ -599,15 +599,16 @@ function nightShouldDim(board as object) as boolean
 end function
 
 function backdropUri(id as string) as string
+    if id = "dusk" then return "pkg:/images/bg_dusk.jpg"
+    if id = "midnight" then return "pkg:/images/bg_midnight.jpg"
     if id = "mountains" then return "pkg:/images/bg_mountains.jpg"
     if id = "skyline" then return "pkg:/images/bg_skyline.jpg"
-    if id = "dusk" then return "pkg:/images/bg_dusk.jpg"
-    if id = "midnight" or id = "slate" then return "pkg:/images/bg_midnight.jpg"
+    if id = "slate" then return "pkg:/images/bg_slate.jpg"
     return "pkg:/images/tvos-backdrop.jpg"
 end function
 
 function nextBackdrop(id as string) as string
-    order = ["predawn", "midnight", "mountains", "skyline", "dusk"]
+    order = ["predawn", "dusk", "midnight", "mountains", "skyline", "slate"]
     found = 0
     for i = 0 to order.Count() - 1
         if order[i] = id then found = i

@@ -18,32 +18,25 @@ a { color: inherit; }
 ::selection { background: rgba(255, 206, 140, 0.28); }
 
 .bg { position: absolute; inset: 0; }
-.bg.predawn {
+.bg.predawn,
+.bg.dusk,
+.bg.midnight,
+.bg.mountains,
+.bg.skyline,
+.bg.slate {
   top: -560px;
   height: 1680px;
-  background: url(/tvos-backdrop.jpg) center / cover no-repeat;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
   filter: saturate(0.9) brightness(0.92);
 }
-.bg.slate {
-  background:
-    radial-gradient(ellipse 90% 55% at 50% 100%, rgba(48, 68, 96, 0.42), transparent 62%),
-    linear-gradient(180deg, #1a2230 0%, #10151d 46%, #080b10 100%);
-}
-.bg.dusk {
-  background:
-    linear-gradient(180deg, #140e12 0%, #3a221c 34%, #8a4a32 52%, #241416 78%, #100c10 100%);
-}
-.bg.midnight {
-  background:
-    radial-gradient(ellipse 70% 40% at 50% 42%, rgba(255, 255, 255, 0.035), transparent 70%),
-    #07080c;
-}
-.bg.mountains {
-  background: url(/backdrops/mountains.jpg) center / cover no-repeat;
-}
-.bg.skyline {
-  background: url(/backdrops/skyline.jpg) center / cover no-repeat;
-}
+.bg.predawn { background-image: url(/tvos-backdrop.jpg); }
+.bg.dusk { background-image: url(/backdrops/dusk.jpg); }
+.bg.midnight { background-image: url(/backdrops/midnight.jpg); }
+.bg.mountains { background-image: url(/backdrops/mountains.jpg); }
+.bg.skyline { background-image: url(/backdrops/skyline.jpg); }
+.bg.slate { background-image: url(/backdrops/slate.jpg); }
 .shade {
   position: absolute;
   inset: 0;

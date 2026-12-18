@@ -2,7 +2,12 @@
 .settings-root .bg,
 .settings-root .shade,
 .settings-root .grain { position: fixed; }
-.settings-root .bg.predawn {
+.settings-root .bg.predawn,
+.settings-root .bg.dusk,
+.settings-root .bg.midnight,
+.settings-root .bg.mountains,
+.settings-root .bg.skyline,
+.settings-root .bg.slate {
   top: 0;
   height: 100%;
   background-position: center 32%;
@@ -118,12 +123,22 @@
   background-position: center 40%;
 }
 .backdrop-row[aria-pressed="true"] .swatch { border-color: rgba(255, 255, 255, 0.85); }
+.swatch.predawn,
+.swatch.dusk,
+.swatch.midnight,
+.swatch.mountains,
+.swatch.skyline,
+.swatch.slate {
+  background-size: cover;
+  background-position: center 40%;
+  background-repeat: no-repeat;
+}
 .swatch.predawn { background-image: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.15)), url(/tvos-backdrop.jpg); }
-.swatch.slate { background-image: linear-gradient(180deg, #1a2230, #080b10); }
-.swatch.dusk { background-image: linear-gradient(180deg, #140e12, #8a4a32 55%, #100c10); }
-.swatch.midnight { background: #07080c; }
-.swatch.mountains { background-image: linear-gradient(180deg, rgba(0,0,0,.2), rgba(0,0,0,.25)), url(/backdrops/mountains.jpg); }
-.swatch.skyline { background-image: linear-gradient(180deg, rgba(0,0,0,.25), rgba(0,0,0,.2)), url(/backdrops/skyline.jpg); }
+.swatch.dusk { background-image: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.15)), url(/backdrops/dusk.jpg); }
+.swatch.midnight { background-image: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.15)), url(/backdrops/midnight.jpg); }
+.swatch.mountains { background-image: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.15)), url(/backdrops/mountains.jpg); }
+.swatch.skyline { background-image: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.15)), url(/backdrops/skyline.jpg); }
+.swatch.slate { background-image: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.15)), url(/backdrops/slate.jpg); }
 .widget-row {
   display: grid;
   grid-template-columns: 1fr auto auto;

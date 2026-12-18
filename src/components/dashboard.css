@@ -445,7 +445,12 @@ button.r:focus-visible, .is-next {
 .is-stack .bg,
 .is-stack .shade,
 .is-stack .grain { position: fixed; }
-.is-stack .bg.predawn {
+.is-stack .bg.predawn,
+.is-stack .bg.dusk,
+.is-stack .bg.midnight,
+.is-stack .bg.mountains,
+.is-stack .bg.skyline,
+.is-stack .bg.slate {
   top: 0;
   height: 100%;
   background-position: center 36%;
