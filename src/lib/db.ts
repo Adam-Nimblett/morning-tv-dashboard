@@ -10,13 +10,41 @@ const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
 // module more than once and reload it on edits, and each copy must share one database.
 const cache = globalThis as unknown as { dbPool?: pg.Pool; dbLocal?: Promise<PGlite> };
 
+function postgresPool(): pg.Pool {
+  if (cache.dbPool) return cache.dbPool;
+  const created = new pg.Pool({
+    connectionString: databaseUrl,
+    max: 3,
+    connectionTimeoutMillis: 5_000,
+    idleTimeoutMillis: 10_000,
+    query_timeout: 8_000,
+    statement_timeout: 8_000,
+    keepAlive: true,
+  });
+  // Idle clients error when the host closes them. Without a listener that
+  // event crashes the process and the platform can no longer reach the app.
+  created.on("error", (error: Error) => {
+    console.error("postgres pool error", error.message);
+    if (cache.dbPool === created) cache.dbPool = undefined;
+    created.end().catch(() => undefined);
+  });
+  cache.dbPool = created;
+  return created;
+}
+
 export async function sql<T = Record<string, unknown>>(
   text: string,
   params: unknown[] = [],
 ): Promise<T[]> {
   if (databaseUrl !== "") {
-    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
-    return (await cache.dbPool.query(text, params)).rows as T[];
+    const pool = postgresPool();
+    try {
+      return (await pool.query(text, params)).rows as T[];
+    } catch (error) {
+      if (cache.dbPool === pool) cache.dbPool = undefined;
+      pool.end().catch(() => undefined);
+      throw error;
+    }
   }
   // A build on the host can briefly run without DATABASE_URL, and the platform builds
   // it again, so only the published server refuses.

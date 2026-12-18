@@ -60,7 +60,21 @@ interface SettingsRow {
   hidden_widgets: unknown;
 }
 
+const memory = globalThis as unknown as { morningLastBoard?: Board };
+
 export async function getBoard(): Promise<Board> {
+  try {
+    const board = await readBoard();
+    memory.morningLastBoard = board;
+    return board;
+  } catch (error) {
+    console.error("readBoard failed", error instanceof Error ? error.message : "error");
+    if (memory.morningLastBoard) return { ...memory.morningLastBoard, stale: true };
+    throw error;
+  }
+}
+
+async function readBoard(): Promise<Board> {
   await sql("delete from bot_updates where expires_at is not null and expires_at <= now()");
   const [state] = await sql<StateRow>("select * from board_state where id = 1");
   if (!state) throw new Error("board_state is missing");

@@ -74,4 +74,6 @@ export interface Board {
   settings: Settings;
   lastSyncedAt: string | null;
   isSample: boolean;
+  /** True when this payload is the last good board because storage could not be read. */
+  stale?: boolean;
 }
