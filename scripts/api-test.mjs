@@ -42,6 +42,11 @@ function assertFrame(response, label) {
   assert(csp.includes("frame-ancestors 'none'"), `${label} frame-ancestors ${csp}`);
 }
 
+const health = await request("/api/health");
+assert(health.status === 200, `health ${health.status}`);
+assert(health.body?.ok === true, "health ok");
+assert(health.body?.db === "ok" || health.body?.db === "down", `health db ${health.body?.db}`);
+
 const home = await request("/");
 assert(home.status === 200, `home ${home.status}`);
 assert(home.text.includes("noindex, nofollow"), "home robots meta");

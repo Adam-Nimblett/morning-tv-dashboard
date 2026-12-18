@@ -3,10 +3,12 @@ import type { Board, TempUnit, Weather } from "./types";
 export const CORE_WIDGET_IDS = ["today", "bots", "flagged"] as const;
 
 export const BACKDROPS = [
-  { id: "predawn", label: "Pre-dawn Bay" },
-  { id: "slate", label: "Deep Slate" },
-  { id: "dusk", label: "Warm Dusk" },
-  { id: "midnight", label: "Midnight Minimal" },
+  { id: "predawn", label: "Ocean sunset" },
+  { id: "midnight", label: "Minimal dark" },
+  { id: "mountains", label: "Moody mountains" },
+  { id: "skyline", label: "Night skyline" },
+  { id: "dusk", label: "Warm dusk" },
+  { id: "slate", label: "Deep slate" },
 ] as const;
 
 export function displayDegrees(celsius: number, unit: TempUnit): number {

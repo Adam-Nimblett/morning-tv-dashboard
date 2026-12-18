@@ -21,8 +21,8 @@
 
     <Group id="lockRoot" visible="false">
       <Poster id="lockBackdrop" width="1920" height="1080" loadDisplayMode="scaleToFill" uri="pkg:/images/tvos-backdrop.jpg" />
-      <Rectangle id="lockVeil" width="1920" height="1080" color="#05070BE8" blendingEnabled="true" />
-      <Rectangle id="lockRule" color="#F59E0BFF" />
+      <Rectangle id="lockVeil" width="1920" height="1080" color="0x05070BE8" blendingEnabled="true" />
+      <Rectangle id="lockRule" color="0xF59E0BFF" />
       <Label id="lockTitle" />
       <Label id="lockPrompt" />
       <Label id="lockDetail" />

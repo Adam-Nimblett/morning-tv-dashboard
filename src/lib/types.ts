@@ -1,5 +1,6 @@
 export type TempUnit = "c" | "f";
-export type BackdropId = "predawn" | "slate" | "dusk" | "midnight";
+export type BackdropId = "predawn" | "slate" | "dusk" | "midnight" | "mountains" | "skyline";
+export type AlertSeverity = "info" | "watch" | "urgent";
 export type WidgetType = "list" | "metrics" | "text";
 export type ScheduleFlag = "optional" | "hard-block" | null;
 export type MailSource = "Outlook" | "Gmail";
@@ -11,6 +12,14 @@ export interface Weather {
   tempC: number;
   highC: number | null;
   lowC: number | null;
+  hourly?: HourlySlot[];
+  rainNote?: string;
+}
+
+export interface HourlySlot {
+  time: string;
+  tempC: number;
+  precipChance: number;
 }
 
 export interface DayType {
@@ -22,12 +31,20 @@ export interface ScheduleItem {
   time: string;
   title: string;
   flag: ScheduleFlag;
+  endTime?: string;
+  location?: string;
+  calendar?: string;
+  organizer?: string;
+  attendees?: string[];
+  notes?: string;
 }
 
 export interface FlaggedEmail {
   sender: string;
   source: MailSource;
   subject: string;
+  receivedAt?: string;
+  preview?: string;
 }
 
 export interface BotUpdate {
@@ -38,6 +55,7 @@ export interface BotUpdate {
   statusLabel: string | null;
   timestamp: string;
   expiresAt: string | null;
+  detail?: string;
 }
 
 export interface WidgetItem {
@@ -61,6 +79,9 @@ export interface Settings {
   backdrop: BackdropId;
   widgetOrder: string[];
   hiddenWidgets: string[];
+  nightDim: boolean;
+  nightDimHour: number;
+  nightDimUntil: number;
 }
 
 export interface Board {
@@ -74,4 +95,21 @@ export interface Board {
   settings: Settings;
   lastSyncedAt: string | null;
   isSample: boolean;
+  /** True when this payload is the last good board because storage could not be read. */
+  stale?: boolean;
+  commute: Commute | null;
+  alerts: AlertItem[];
+}
+
+export interface Commute {
+  destination: string;
+  minutes: number;
+  updatedAt: string;
+}
+
+export interface AlertItem {
+  title: string;
+  detail: string;
+  source: string;
+  severity: AlertSeverity;
 }

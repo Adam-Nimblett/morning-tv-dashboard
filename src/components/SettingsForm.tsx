@@ -170,6 +170,22 @@ export function SettingsForm({ initial }: { initial: Board }) {
           </section>
 
           <section className="block">
+            <h2>Night dim</h2>
+            <div className="seg" role="group" aria-label="Night dim">
+              <button type="button" aria-pressed={settings.nightDim} onClick={() => update({ nightDim: true })}>On</button>
+              <button type="button" aria-pressed={!settings.nightDim} onClick={() => update({ nightDim: false })}>Off</button>
+            </div>
+            <p className="hint">Dims the board after {settings.nightDimHour}:00 until {settings.nightDimUntil}:00. Default is 9 PM to 6 AM.</p>
+            <div className="seg" role="group" aria-label="Night dim start">
+              {([[20, "8 PM"], [21, "9 PM"], [22, "10 PM"], [23, "11 PM"]] as const).map(([hour, label]) => (
+                <button key={hour} type="button" aria-pressed={settings.nightDimHour === hour} onClick={() => update({ nightDimHour: hour })}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="block">
             <h2>Auto-refresh</h2>
             <div className="seg" role="group" aria-label="Auto-refresh">
               {([60, 300, 900] as const).map((seconds) => (

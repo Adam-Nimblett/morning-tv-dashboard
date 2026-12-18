@@ -38,6 +38,12 @@ a { color: inherit; }
     radial-gradient(ellipse 70% 40% at 50% 42%, rgba(255, 255, 255, 0.035), transparent 70%),
     #07080c;
 }
+.bg.mountains {
+  background: url(/backdrops/mountains.jpg) center / cover no-repeat;
+}
+.bg.skyline {
+  background: url(/backdrops/skyline.jpg) center / cover no-repeat;
+}
 .shade {
   position: absolute;
   inset: 0;

@@ -1,33 +1,37 @@
 function colorPrimary() as string
-    return "#F8FAFCFF"
+    return "0xF8FAFCFF"
 end function
 
 function colorSecondary() as string
-    return "#DCE6F5FF"
+    return "0xDCE6F5FF"
 end function
 
 function colorMuted() as string
-    return "#DCE6F5B0"
+    return "0xDCE6F5B0"
 end function
 
 function colorFaint() as string
-    return "#DCE6F566"
+    return "0xDCE6F566"
 end function
 
 function colorAmber() as string
-    return "#F59E0BFF"
+    return "0xF59E0BFF"
 end function
 
 function colorPanel() as string
-    return "#0B101AD9"
+    return "0x0B101AD9"
 end function
 
 function colorLine() as string
-    return "#FFFFFF26"
+    return "0xFFFFFF26"
 end function
 
 function colorRule() as string
-    return "#FFFFFF1A"
+    return "0xFFFFFF1A"
+end function
+
+function colorFocus() as string
+    return "0xF8FAFC33"
 end function
 
 function dotSep() as string
@@ -221,14 +225,14 @@ end function
 
 function epochSeconds(year as integer, month as integer, day as integer, hour as integer, minute as integer, second as integer) as integer
     y = year
-    m = month
-    if m <= 2 then
+    mo = month
+    if mo <= 2 then
         y = y - 1
-        m = m + 12
+        mo = mo + 12
     end if
     era = Int(y / 400)
     yoe = y - era * 400
-    doy = Int((153 * (m - 3) + 2) / 5) + day - 1
+    doy = Int((153 * (mo - 3) + 2) / 5) + day - 1
     doe = yoe * 365 + Int(yoe / 4) - Int(yoe / 100) + doy
     days = era * 146097 + doe - 719468
     return days * 86400 + hour * 3600 + minute * 60 + second
@@ -264,29 +268,29 @@ function parseIso(value as dynamic) as object
     offsetMin = 0
     rest = ""
     if Len(text) > 19 then rest = Mid(text, 20)
-    pos = 0
+    tzPos = 0
     sign = 1
     i = 1
     while i <= Len(rest)
         ch = Mid(rest, i, 1)
         if ch = "Z" or ch = "z" then
-            pos = 0
+            tzPos = 0
             exit while
         else if ch = "+" or ch = "-" then
             if ch = "-" then sign = -1
-            pos = i
+            tzPos = i
             exit while
         end if
         i = i + 1
     end while
-    if pos > 0 then
-        hh = toInt(Mid(rest, pos + 1, 2))
+    if tzPos > 0 then
+        hh = toInt(Mid(rest, tzPos + 1, 2))
         mm = 0
-        if Len(rest) >= pos + 4 then
-            if Mid(rest, pos + 3, 1) = ":" then
-                mm = toInt(Mid(rest, pos + 4, 2))
+        if Len(rest) >= tzPos + 4 then
+            if Mid(rest, tzPos + 3, 1) = ":" then
+                mm = toInt(Mid(rest, tzPos + 4, 2))
             else
-                mm = toInt(Mid(rest, pos + 3, 2))
+                mm = toInt(Mid(rest, tzPos + 3, 2))
             end if
         end if
         offsetMin = sign * (hh * 60 + mm)
@@ -401,4 +405,209 @@ function slotsFor(available as integer, rowH as integer, total as integer, cap a
     if fitWithMore > cap then fitWithMore = cap
     if total < fitWithMore then return total
     return fitWithMore
+end function
+
+function clampWindow(total as integer, focus as integer, slots as integer, start as integer) as object
+    result = { focus: 0, start: 0, shown: 0 }
+    if total < 1 then return result
+    if slots < 1 then slots = 1
+    if slots > total then slots = total
+    if focus < 0 then focus = 0
+    if focus >= total then focus = total - 1
+    if start < 0 then start = 0
+    if focus < start then start = focus
+    if focus >= start + slots then start = focus - slots + 1
+    if start + slots > total then start = total - slots
+    if start < 0 then start = 0
+    result.focus = focus
+    result.start = start
+    result.shown = slots
+    return result
+end function
+
+function clockMinutes(text as string) as integer
+    clean = trimText(text)
+    if Len(clean) < 3 then return -1
+    colon = 0
+    i = 1
+    while i <= Len(clean)
+        if Mid(clean, i, 1) = ":" then
+            colon = i
+            exit while
+        end if
+        i = i + 1
+    end while
+    if colon < 2 then return -1
+    hour = toInt(Left(clean, colon - 1))
+    minute = toInt(Mid(clean, colon + 1, 2))
+    if hour < 0 or hour > 23 or minute < 0 or minute > 59 then return -1
+    suffix = LCase(trimText(Mid(clean, colon + 3)))
+    if suffix = "pm" and hour < 12 then hour = hour + 12
+    if suffix = "am" and hour = 12 then hour = 0
+    if suffix = "" then
+        if hour < 8 then hour = hour + 12
+    end if
+    if hour > 23 then return -1
+    return hour * 60 + minute
+end function
+
+function eventEndMinute(item as object, startMin as integer) as integer
+    endMin = clockMinutes(asString(aaGet(item, "endTime")))
+    if endMin < 0 or endMin <= startMin then return startMin + 45
+    return endMin
+end function
+
+function countdownLabel(startMin as integer, endMin as integer, nowMin as integer) as string
+    if nowMin >= startMin and nowMin < endMin then return "Now"
+    if nowMin >= endMin then return ""
+    delta = startMin - nowMin
+    if delta < 60 then return "In " + Str(delta).Trim() + " min"
+    hours = Int(delta / 60)
+    mins = delta - (hours * 60)
+    if mins = 0 then return "In " + Str(hours).Trim() + "h"
+    return "In " + Str(hours).Trim() + "h " + Str(mins).Trim() + "m"
+end function
+
+function nextEventIndex(items as object) as integer
+    nowMin = localNow().GetHours() * 60 + localNow().GetMinutes()
+    count = items.Count()
+    for i = 0 to count - 1
+        item = items[i]
+        startMin = clockMinutes(asString(aaGet(item, "time")))
+        if startMin >= 0 then
+            endMin = eventEndMinute(item, startMin)
+            if nowMin < endMin then return i
+        end if
+    end for
+    return -1
+end function
+
+function showOfficeCommute(day as object) as boolean
+    if day = invalid then return false
+    name = LCase(asString(aaGet(day, "name")))
+    mode = LCase(asString(aaGet(day, "mode")))
+    haven = false
+    if Instr(1, name, "haven") > 0 and Instr(1, mode, "onsite") > 0 then haven = true
+    office = false
+    bmp = false
+    if Instr(1, name, "bmp") > 0 or Instr(1, name, "bake more pies") > 0 then bmp = true
+    if Instr(1, mode, "office") > 0 or Instr(1, mode, "onsite") > 0 then office = true
+    if bmp and office then return true
+    return haven
+end function
+
+function commuteLine(board as object) as string
+    if board = invalid then return ""
+    if not showOfficeCommute(aaGet(board, "dayType")) then return ""
+    commute = aaGet(board, "commute")
+    if type(commute) <> "roAssociativeArray" then return ""
+    minutes = toInt(aaGet(commute, "minutes"))
+    destination = asString(aaGet(commute, "destination"))
+    if minutes <= 0 and destination = "" then return ""
+    if destination = "" then return Str(minutes).Trim() + " min commute"
+    if minutes <= 0 then return destination
+    return Str(minutes).Trim() + " min to " + destination
+end function
+
+function hourlyLine(weather as object, unit as string) as string
+    if type(weather) <> "roAssociativeArray" then return ""
+    hourly = asArray(aaGet(weather, "hourly"))
+    if hourly.Count() = 0 then return ""
+    parts = []
+    limit = hourly.Count()
+    if limit > 6 then limit = 6
+    for i = 0 to limit - 1
+        slot = hourly[i]
+        if type(slot) = "roAssociativeArray" then
+            when = asString(aaGet(slot, "time"))
+            temp = displayNumber(aaGet(slot, "tempC"), unit)
+            if when <> "" and temp <> "" then parts.Push(when + " " + temp + degreeMark())
+        end if
+    end for
+    return joinBits(parts, "   ")
+end function
+
+function rainLine(weather as object) as string
+    if type(weather) <> "roAssociativeArray" then return ""
+    note = asString(aaGet(weather, "rainNote"))
+    if note <> "" then return note
+    hourly = asArray(aaGet(weather, "hourly"))
+    best = -1
+    when = ""
+    for i = 0 to hourly.Count() - 1
+        slot = hourly[i]
+        if type(slot) = "roAssociativeArray" then
+            chance = toInt(aaGet(slot, "precipChance"))
+            if chance > best then
+                best = chance
+                when = asString(aaGet(slot, "time"))
+            end if
+        end if
+    end for
+    if best < 30 then return ""
+    if when = "" then return "Rain " + Str(best).Trim() + "%"
+    return "Rain " + Str(best).Trim() + "% at " + when
+end function
+
+function ageMinutes(iso as dynamic) as integer
+    dt = parseIso(iso)
+    if dt = invalid then return -1
+    nowDt = CreateObject("roDateTime")
+    nowDt.ToLocalTime()
+    dt.ToLocalTime()
+    delta = nowDt.AsSeconds() - dt.AsSeconds()
+    if delta < 0 then delta = 0
+    return Int(delta / 60)
+end function
+
+function agePhrase(minutes as integer) as string
+    if minutes < 1 then return "just now"
+    if minutes < 60 then return Str(minutes).Trim() + "m ago"
+    hours = Int(minutes / 60)
+    if hours < 48 then return Str(hours).Trim() + "h ago"
+    return Str(Int(hours / 24)).Trim() + "d ago"
+end function
+
+function nightShouldDim(board as object) as boolean
+    enabled = true
+    startHour = 21
+    endHour = 6
+    if readRegistry("nightDim") = "0" then enabled = false
+    if readRegistry("nightDim") = "1" then enabled = true
+    if board <> invalid then
+        settings = aaGet(board, "settings")
+        if readRegistry("nightDim") = "" then
+            if aaGet(settings, "nightDim") <> invalid then enabled = asBool(aaGet(settings, "nightDim"))
+        end if
+        hour = toInt(aaGet(settings, "nightDimHour"))
+        if hour >= 0 and hour <= 23 and aaGet(settings, "nightDimHour") <> invalid then startHour = hour
+        untilHour = toInt(aaGet(settings, "nightDimUntil"))
+        if untilHour >= 0 and untilHour <= 23 and aaGet(settings, "nightDimUntil") <> invalid then endHour = untilHour
+    end if
+    if not enabled then return false
+    current = localNow().GetHours()
+    if startHour = endHour then return false
+    if startHour < endHour then
+        if current >= startHour and current < endHour then return true
+        return false
+    end if
+    if current >= startHour or current < endHour then return true
+    return false
+end function
+
+function backdropUri(id as string) as string
+    if id = "mountains" then return "pkg:/images/bg_mountains.jpg"
+    if id = "skyline" then return "pkg:/images/bg_skyline.jpg"
+    if id = "dusk" then return "pkg:/images/bg_dusk.jpg"
+    if id = "midnight" or id = "slate" then return "pkg:/images/bg_midnight.jpg"
+    return "pkg:/images/tvos-backdrop.jpg"
+end function
+
+function nextBackdrop(id as string) as string
+    order = ["predawn", "midnight", "mountains", "skyline", "dusk"]
+    found = 0
+    for i = 0 to order.Count() - 1
+        if order[i] = id then found = i
+    end for
+    return order[(found + 1) mod order.Count()]
 end function

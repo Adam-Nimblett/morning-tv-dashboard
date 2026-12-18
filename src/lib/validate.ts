@@ -1,8 +1,12 @@
 import type {
+  AlertItem,
+  AlertSeverity,
   BackdropId,
+  Commute,
   CustomWidget,
   DayType,
   FlaggedEmail,
+  HourlySlot,
   MailSource,
   ScheduleItem,
   Settings,
@@ -15,7 +19,8 @@ import { CORE_WIDGET_IDS } from "./format";
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const WIDGET_TYPES = new Set<WidgetType>(["list", "metrics", "text"]);
-const BACKDROPS = new Set<BackdropId>(["predawn", "slate", "dusk", "midnight"]);
+const BACKDROPS = new Set<BackdropId>(["predawn", "slate", "dusk", "midnight", "mountains", "skyline"]);
+const SEVERITIES = new Set<AlertSeverity>(["info", "watch", "urgent"]);
 const REFRESH = new Set([60, 300, 900]);
 
 export interface BotUpdateInput {
@@ -26,6 +31,7 @@ export interface BotUpdateInput {
   statusLabel: string | null;
   timestamp: string;
   expiresAt: string | null;
+  detail: string;
 }
 
 export interface SnapshotInput {
@@ -34,6 +40,8 @@ export interface SnapshotInput {
   schedule: ScheduleItem[];
   flaggedEmails: FlaggedEmail[];
   customWidgets: CustomWidget[] | null;
+  commute: Commute | null;
+  alerts: AlertItem[];
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,6 +58,10 @@ export function parseSnapshot(value: unknown): { ok: true; value: SnapshotInput 
   if (!schedule.ok) return schedule;
   const emails = parseEmails(value.flaggedEmails);
   if (!emails.ok) return emails;
+  const commute = parseCommute(value.commute);
+  if (!commute.ok) return commute;
+  const alerts = parseAlerts(value.alerts);
+  if (!alerts.ok) return alerts;
   let customWidgets: CustomWidget[] | null = null;
   if (value.customWidgets !== undefined) {
     const widgets = parseWidgetList(value.customWidgets);
@@ -64,6 +76,8 @@ export function parseSnapshot(value: unknown): { ok: true; value: SnapshotInput 
       schedule: schedule.value,
       flaggedEmails: emails.value,
       customWidgets,
+      commute: commute.value,
+      alerts: alerts.value,
     },
   };
 }
@@ -84,6 +98,9 @@ export function parseBotUpdate(value: unknown): { ok: true; value: BotUpdateInpu
     if (!label.ok) return label;
     statusLabel = label.value || null;
   }
+  const detailText = value.detail === undefined || value.detail === null ? "" : parseText(value.detail, "detail", 2000, false);
+  if (typeof detailText !== "string" && !detailText.ok) return detailText;
+  const detail = typeof detailText === "string" ? detailText : detailText.value;
   const timestamp = value.timestamp === undefined ? new Date().toISOString() : parseTimestamp(value.timestamp, "timestamp");
   if (typeof timestamp !== "string") return timestamp;
   let expiresAt: string | null = null;
@@ -94,7 +111,7 @@ export function parseBotUpdate(value: unknown): { ok: true; value: BotUpdateInpu
   }
   return {
     ok: true,
-    value: { id: id.value, bot: bot.value, summary: summary.value, needsAttention, statusLabel, timestamp, expiresAt },
+    value: { id: id.value, bot: bot.value, summary: summary.value, needsAttention, statusLabel, timestamp, expiresAt, detail },
   };
 }
 
@@ -155,7 +172,7 @@ export function parseSettingsPatch(
   if (value.backdrop !== undefined) {
     const backdrop = String(value.backdrop).trim();
     if (!BACKDROPS.has(backdrop as BackdropId)) {
-      return fail("backdrop must be predawn, slate, dusk, or midnight.");
+      return fail("backdrop must be predawn, slate, dusk, midnight, mountains, or skyline.");
     }
     patch.backdrop = backdrop as BackdropId;
   }
@@ -167,6 +184,21 @@ export function parseSettingsPatch(
       if (!next.includes(id)) next.push(id);
     }
     patch.widgetOrder = next;
+  }
+  if (value.nightDim !== undefined) {
+    const nightDim = parseBool(value.nightDim, "nightDim");
+    if (typeof nightDim !== "boolean") return nightDim;
+    patch.nightDim = nightDim;
+  }
+  if (value.nightDimHour !== undefined) {
+    const hour = Number(value.nightDimHour);
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23) return fail("nightDimHour must be 0–23.");
+    patch.nightDimHour = hour;
+  }
+  if (value.nightDimUntil !== undefined) {
+    const hour = Number(value.nightDimUntil);
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23) return fail("nightDimUntil must be 0–23.");
+    patch.nightDimUntil = hour;
   }
   if (value.hiddenWidgets !== undefined) {
     const hidden = parseIdList(value.hiddenWidgets, "hiddenWidgets");
@@ -199,9 +231,13 @@ function parseWeather(value: unknown): { ok: true; value: Weather } | { ok: fals
   if (typeof location !== "string") return location;
   const icon = optionalShort(value.icon, "weather.icon", 40);
   if (typeof icon !== "string") return icon;
+  const rainNote = optionalShort(value.rainNote, "weather.rainNote", 80);
+  if (typeof rainNote !== "string") return rainNote;
+  const hourly = parseHourly(value.hourly);
+  if (!hourly.ok) return hourly;
   return {
     ok: true,
-    value: { tempC: value.tempC, highC: high, lowC: low, condition, location, icon },
+    value: { tempC: value.tempC, highC: high, lowC: low, condition, location, icon, rainNote, hourly: hourly.value },
   };
 }
 
@@ -236,7 +272,29 @@ function parseSchedule(value: unknown): { ok: true; value: ScheduleItem[] } | { 
       else if (raw === "hard-block" || raw === "hardblock") flag = "hard-block";
       else return fail("schedule.flag must be optional, hard-block, or null.");
     }
-    items.push({ time: time.value, title: title.value, flag });
+    const endTime = optionalShort(entry.endTime, "schedule.endTime", 16);
+    if (typeof endTime !== "string") return endTime;
+    const location = optionalShort(entry.location, "schedule.location", 120);
+    if (typeof location !== "string") return location;
+    const calendar = optionalShort(entry.calendar, "schedule.calendar", 80);
+    if (typeof calendar !== "string") return calendar;
+    const organizer = optionalShort(entry.organizer, "schedule.organizer", 80);
+    if (typeof organizer !== "string") return organizer;
+    const notes = optionalShort(entry.notes, "schedule.notes", 2000);
+    if (typeof notes !== "string") return notes;
+    const attendees = parseNameList(entry.attendees, "schedule.attendees");
+    if (!attendees.ok) return attendees;
+    items.push({
+      time: time.value,
+      title: title.value,
+      flag,
+      endTime: endTime || undefined,
+      location: location || undefined,
+      calendar: calendar || undefined,
+      organizer: organizer || undefined,
+      attendees: attendees.value.length ? attendees.value : undefined,
+      notes: notes || undefined,
+    });
   }
   return { ok: true, value: items };
 }
@@ -253,7 +311,21 @@ function parseEmails(value: unknown): { ok: true; value: FlaggedEmail[] } | { ok
     if (!subject.ok) return subject;
     const source = normalizeSource(entry.source);
     if (!source) return fail("source must be Outlook or Gmail.");
-    items.push({ sender: sender.value, source, subject: subject.value });
+    const preview = optionalShort(entry.preview, "preview", 2000);
+    if (typeof preview !== "string") return preview;
+    let receivedAt: string | undefined;
+    if (entry.receivedAt !== undefined && entry.receivedAt !== null && entry.receivedAt !== "") {
+      const received = parseTimestamp(entry.receivedAt, "receivedAt");
+      if (typeof received !== "string") return received;
+      receivedAt = received;
+    }
+    items.push({
+      sender: sender.value,
+      source,
+      subject: subject.value,
+      preview: preview || undefined,
+      receivedAt,
+    });
   }
   return { ok: true, value: items };
 }
@@ -344,6 +416,72 @@ function optionalShort(value: unknown, field: string, max: number): string | { o
   const parsed = parseText(value, field, max, false);
   if (!parsed.ok) return parsed;
   return parsed.value;
+}
+
+function parseHourly(value: unknown): { ok: true; value: HourlySlot[] } | { ok: false; message: string } {
+  if (value === undefined || value === null) return { ok: true, value: [] };
+  if (!Array.isArray(value)) return fail("weather.hourly must be an array.");
+  if (value.length > 24) return fail("weather.hourly accepts at most 24 hours.");
+  const slots: HourlySlot[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) return fail("Each hourly slot must be an object.");
+    const time = parseText(entry.time, "weather.hourly.time", 16, true);
+    if (!time.ok) return time;
+    if (typeof entry.tempC !== "number" || !Number.isFinite(entry.tempC)) return fail("weather.hourly.tempC is required.");
+    const chance = entry.precipChance === undefined ? 0 : Number(entry.precipChance);
+    if (!Number.isFinite(chance) || chance < 0 || chance > 100) return fail("weather.hourly.precipChance must be 0–100.");
+    slots.push({ time: time.value, tempC: entry.tempC, precipChance: chance });
+  }
+  return { ok: true, value: slots };
+}
+
+function parseCommute(value: unknown): { ok: true; value: Commute | null } | { ok: false; message: string } {
+  if (value === undefined || value === null) return { ok: true, value: null };
+  if (!isRecord(value)) return fail("commute must be an object.");
+  const destination = optionalShort(value.destination, "commute.destination", 80);
+  if (typeof destination !== "string") return destination;
+  const minutes = value.minutes === undefined ? 0 : Number(value.minutes);
+  if (!Number.isFinite(minutes) || minutes < 0 || minutes > 24 * 60) return fail("commute.minutes must be a number of minutes.");
+  let updatedAt = "";
+  if (value.updatedAt !== undefined && value.updatedAt !== null && value.updatedAt !== "") {
+    const stamp = parseTimestamp(value.updatedAt, "commute.updatedAt");
+    if (typeof stamp !== "string") return stamp;
+    updatedAt = stamp;
+  }
+  return { ok: true, value: { destination, minutes, updatedAt } };
+}
+
+function parseAlerts(value: unknown): { ok: true; value: AlertItem[] } | { ok: false; message: string } {
+  if (value === undefined || value === null) return { ok: true, value: [] };
+  if (!Array.isArray(value)) return fail("alerts must be an array.");
+  if (value.length > 8) return fail("alerts accepts at most 8 items.");
+  const alerts: AlertItem[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) return fail("Each alert must be an object.");
+    const title = parseText(entry.title, "alerts.title", 120, true);
+    if (!title.ok) return title;
+    const detail = optionalShort(entry.detail, "alerts.detail", 400);
+    if (typeof detail !== "string") return detail;
+    const source = optionalShort(entry.source, "alerts.source", 80);
+    if (typeof source !== "string") return source;
+    const severityText = entry.severity === undefined || entry.severity === null ? "info" : String(entry.severity).trim().toLowerCase();
+    if (!SEVERITIES.has(severityText as AlertSeverity)) return fail("alerts.severity must be info, watch, or urgent.");
+    alerts.push({ title: title.value, detail, source, severity: severityText as AlertSeverity });
+  }
+  return { ok: true, value: alerts };
+}
+
+function parseNameList(value: unknown, field: string): { ok: true; value: string[] } | { ok: false; message: string } {
+  if (value === undefined || value === null) return { ok: true, value: [] };
+  if (!Array.isArray(value)) return fail(`${field} must be an array of names.`);
+  if (value.length > 16) return fail(`${field} accepts at most 16 names.`);
+  const names: string[] = [];
+  for (const entry of value) {
+    const name = parseText(entry, field, 80, false);
+    if (!name.ok) return name;
+    if (name.value) names.push(name.value);
+  }
+  return { ok: true, value: names };
 }
 
 function normalizeSource(value: unknown): MailSource | null {

@@ -22,7 +22,7 @@ REQUIRED_MANIFEST = {
     "title": "Morning Board",
     "major_version": "1",
     "minor_version": "0",
-    "build_version": "1",
+    "build_version": "2",
     "ui_resolutions": "fhd",
     "mm_icon_focus_hd": "pkg:/images/channel-poster_hd.png",
     "mm_icon_focus_sd": "pkg:/images/channel-poster_sd.png",
@@ -178,7 +178,12 @@ def check_text_rules(errors: list[str]) -> None:
         errors.append("MainScene.brs: native Dialog and KeyboardDialog are required")
     if re.search(r'viewToken\s*=\s*"[^"]+"', scene):
         errors.append("MainScene.brs: view token must not be hardcoded")
-    joined = "\n".join(path.read_text(encoding="utf-8") for path in ROOT.rglob("*") if path.suffix in {".brs", ".xml"})
+    sources = [
+        path
+        for path in ROOT.rglob("*")
+        if path.suffix in {".brs", ".xml"} and "out" not in path.parts
+    ]
+    joined = "\n".join(path.read_text(encoding="utf-8") for path in sources)
     for ref in sorted(set(re.findall(r"pkg:/[A-Za-z0-9_./-]+", joined))):
         relative = ref.removeprefix("pkg:/")
         if not (ROOT / relative).exists():
