@@ -5,6 +5,7 @@ import type { Board } from "@/lib/types";
 import { displayDegrees, formatClock, formatDate, refreshLabel, weatherDetail } from "@/lib/format";
 import { commuteText, hourlyLine, isNightDim, rainCallout, syncPhrase } from "@/lib/present";
 import { fetchBoard } from "@/lib/view-session";
+import { loadSeen, markSeen } from "@/lib/seen";
 import { WidgetDock, type BoardDetail } from "./Panels";
 import { Backdrop } from "./Backdrop";
 import { WeatherIcon } from "./WeatherIcon";
@@ -27,6 +28,11 @@ export function Dashboard({
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [detail, setDetail] = useState<BoardDetail | null>(null);
+  const [seen, setSeen] = useState<string[]>([]);
+
+  useEffect(() => {
+    setSeen(loadSeen());
+  }, []);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -91,6 +97,12 @@ export function Dashboard({
     return () => window.removeEventListener("resize", fit);
   }, []);
 
+  const seenKeys = new Set(seen);
+  const openDetail = (next: BoardDetail) => {
+    if (next.seenKey) setSeen(markSeen(next.seenKey));
+    setDetail(next);
+  };
+
   const timeZone = board.timezone || "America/New_York";
   const clock = formatClock(now, timeZone);
   const degrees = displayDegrees(board.weather.tempC, board.settings.tempUnit);
@@ -144,7 +156,7 @@ export function Dashboard({
             ))}
           </div>
         ) : null}
-        <WidgetDock board={board} now={now} onOpen={setDetail} />
+        <WidgetDock board={board} now={now} seenKeys={seenKeys} onOpen={openDetail} />
         {night ? <div className="night-veil" /> : null}
         {detail ? (
           <div className="detail" role="dialog" aria-modal="true" aria-label={detail.title}>
@@ -152,7 +164,8 @@ export function Dashboard({
             <div className="detail-card">
               <p className="detail-kicker">{detail.kicker}</p>
               <h2>{detail.title}</h2>
-              {detail.lines.map((line) => <p key={line}>{line}</p>)}
+              {detail.lines.map((line, index) => <p key={`${index}-${line.slice(0, 40)}`}>{line}</p>)}
+              {detail.body ? <p className="detail-body">{detail.body}</p> : null}
               <button className="text-btn" type="button" onClick={() => setDetail(null)}>Close</button>
             </div>
           </div>

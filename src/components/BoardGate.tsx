@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Board } from "@/lib/types";
-import { clearViewToken, fetchBoard, migrateStoredWidgetOrder, readStoredViewToken, rememberViewToken, scrubViewTokenFromUrl } from "@/lib/view-session";
+import { clearViewToken, fetchBoard, migrateStoredWidgetOrder, readStoredViewToken, rememberViewToken, scrubViewTokenFromUrl, takePendingViewToken } from "@/lib/view-session";
 import { Dashboard } from "./Dashboard";
 import { LockScreen } from "./LockScreen";
 import { SettingsForm } from "./SettingsForm";
@@ -15,7 +15,9 @@ export function BoardGate({ view }: { view: "board" | "settings" }) {
     migrateStoredWidgetOrder();
     const url = new URL(window.location.href);
     const fromUrl = url.searchParams.get("token")?.trim() ?? "";
-    const candidate = fromUrl || readStoredViewToken();
+    const fromCookie = takePendingViewToken();
+    const stored = readStoredViewToken();
+    const candidate = fromUrl || fromCookie || stored;
     if (!candidate) return;
     let cancelled = false;
     void (async () => {
@@ -23,7 +25,7 @@ export function BoardGate({ view }: { view: "board" | "settings" }) {
       if (cancelled) return;
       if (!result.ok) {
         if (fromUrl) scrubViewTokenFromUrl();
-        if (result.status === 401 && !fromUrl) clearViewToken();
+        if (result.status === 401 && candidate === stored) clearViewToken();
         setNotice(noticeFor(result.status));
         return;
       }

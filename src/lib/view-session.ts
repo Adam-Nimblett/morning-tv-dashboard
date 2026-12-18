@@ -31,6 +31,24 @@ export function migrateStoredWidgetOrder(): void {
   }
 }
 
+const PENDING_VIEW = "mb_pending_view";
+
+/** Read the one-request handoff from a bookmark redirect, then delete the cookie. */
+export function takePendingViewToken(): string {
+  try {
+    const parts = document.cookie.split("; ");
+    let value = "";
+    for (const part of parts) {
+      if (part.startsWith(`${PENDING_VIEW}=`)) value = decodeURIComponent(part.slice(PENDING_VIEW.length + 1));
+    }
+    if (!value) return "";
+    document.cookie = `${PENDING_VIEW}=; Path=/; Max-Age=0; SameSite=Lax`;
+    return value.trim();
+  } catch {
+    return "";
+  }
+}
+
 export function readStoredViewToken(): string {
   try {
     return window.localStorage.getItem(VIEW_TOKEN_KEY)?.trim() ?? "";

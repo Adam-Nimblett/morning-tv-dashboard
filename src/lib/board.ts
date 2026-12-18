@@ -262,6 +262,8 @@ export async function updateSettings(input: unknown): Promise<{ ok: true; board:
 }
 
 async function writeUpdate(update: BotUpdateInput): Promise<void> {
+  // One card per bot. A new post replaces every earlier card for that name, even when the id changed.
+  await sql("delete from bot_updates where lower(bot) = lower($1) and id <> $2", [update.bot, update.id]);
   await sql(
     `insert into bot_updates (id, bot, summary, needs_attention, status_label, timestamp, expires_at, detail, position)
      values (

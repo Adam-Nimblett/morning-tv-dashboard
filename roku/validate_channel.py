@@ -22,7 +22,7 @@ REQUIRED_MANIFEST = {
     "title": "Morning Board",
     "major_version": "1",
     "minor_version": "0",
-    "build_version": "4",
+    "build_version": "5",
     "ui_resolutions": "fhd",
     "mm_icon_focus_hd": "pkg:/images/channel-poster_hd.png",
     "mm_icon_focus_sd": "pkg:/images/channel-poster_sd.png",

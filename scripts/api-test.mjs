@@ -248,6 +248,9 @@ if (!key) {
   });
   assert(created.status === 200, `create update ${created.status}`);
   assert(created.body?.botUpdates?.some((item) => item.id === "qa-bot"), "update present");
+  const reeds = created.body?.botUpdates?.filter((item) => String(item.bot).toLowerCase() === "reed");
+  assert(reeds?.length === 1 && reeds[0].id === "qa-bot", "one card per bot name");
+  assert(!created.body?.botUpdates?.some((item) => item.id === "reed-seo"), "old reed id replaced");
 
   const changed = await request("/api/updates", {
     method: "POST",
@@ -262,6 +265,37 @@ if (!key) {
   });
   const revised = changed.body?.botUpdates?.find((item) => item.id === "qa-bot");
   assert(revised?.summary === "Revised check" && revised?.needsAttention === false, "update upserted");
+
+  const longDetail = "Line of the full message. ".repeat(160).slice(0, 4000);
+  const detailed = await request("/api/updates", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({
+      id: "qa-reed-2",
+      bot: "Reed",
+      summary: "Newest Reed note",
+      detail: longDetail,
+      needsAttention: true,
+      timestamp: "2026-12-17T14:31:00-05:00",
+    }),
+  });
+  const reedCard = detailed.body?.botUpdates?.filter((item) => String(item.bot).toLowerCase() === "reed");
+  assert(detailed.status === 200, `detail update ${detailed.status}`);
+  assert(reedCard?.length === 1 && reedCard[0].id === "qa-reed-2", "new id replaces the previous Reed card");
+  assert(reedCard?.[0]?.detail?.length === 4000, "detail stored up to 4000 chars");
+  assert(!detailed.body?.botUpdates?.some((item) => item.id === "qa-bot"), "previous reed id removed");
+  const tooLong = await request("/api/updates", {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({
+      id: "qa-reed-2",
+      bot: "Reed",
+      summary: "Too long",
+      detail: longDetail + "x",
+      timestamp: "2026-12-17T14:32:00-05:00",
+    }),
+  });
+  assert(tooLong.status === 400, `detail over 4000 is ${tooLong.status}`);
 
   const expired = await request("/api/updates", {
     method: "POST",
@@ -278,10 +312,10 @@ if (!key) {
   assert(expired.status === 200, `expired post ${expired.status}`);
   assert(!expired.body?.botUpdates?.some((item) => item.id === "qa-expired"), "expired update filtered");
 
-  const removed = await request("/api/updates/qa-bot", { method: "DELETE", headers: authHeaders() });
+  const removed = await request("/api/updates/qa-reed-2", { method: "DELETE", headers: authHeaders() });
   assert(removed.status === 200, `delete update ${removed.status}`);
-  assert(!removed.body?.botUpdates?.some((item) => item.id === "qa-bot"), "update removed");
-  const missing = await request("/api/updates/qa-bot", { method: "DELETE", headers: authHeaders() });
+  assert(!removed.body?.botUpdates?.some((item) => item.id === "qa-reed-2"), "update removed");
+  const missing = await request("/api/updates/qa-reed-2", { method: "DELETE", headers: authHeaders() });
   assert(missing.status === 404, `second delete ${missing.status}`);
 
   const widget = await request("/api/widgets", {

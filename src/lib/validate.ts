@@ -98,7 +98,7 @@ export function parseBotUpdate(value: unknown): { ok: true; value: BotUpdateInpu
     if (!label.ok) return label;
     statusLabel = label.value || null;
   }
-  const detailText = value.detail === undefined || value.detail === null ? "" : parseText(value.detail, "detail", 2000, false);
+  const detailText = value.detail === undefined || value.detail === null ? "" : parseText(value.detail, "detail", 4000, false);
   if (typeof detailText !== "string" && !detailText.ok) return detailText;
   const detail = typeof detailText === "string" ? detailText : detailText.value;
   const timestamp = value.timestamp === undefined ? new Date().toISOString() : parseTimestamp(value.timestamp, "timestamp");

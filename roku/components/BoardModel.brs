@@ -71,6 +71,67 @@ sub deleteRegistry(key as string)
     end if
 end sub
 
+function loadSeenMap() as object
+    seen = {}
+    raw = readRegistry("seen")
+    if raw = "" then return seen
+    parts = raw.Split(Chr(10))
+    for i = 0 to parts.Count() - 1
+        key = asString(parts[i])
+        if key <> "" then seen[key] = true
+    end for
+    return seen
+end function
+
+function isSeen(key as string) as boolean
+    if m.seenMap = invalid then m.seenMap = loadSeenMap()
+    if key = "" then return false
+    return m.seenMap.DoesExist(key)
+end function
+
+sub markSeen(key as string)
+    if key = "" then return
+    if m.seenMap = invalid then m.seenMap = loadSeenMap()
+    if m.seenMap.DoesExist(key) then return
+    m.seenMap[key] = true
+    raw = readRegistry("seen")
+    parts = []
+    if raw <> "" then parts = raw.Split(Chr(10))
+    kept = key
+    count = 1
+    for i = 0 to parts.Count() - 1
+        item = asString(parts[i])
+        if item <> "" and item <> key and count < 40 then
+            kept = kept + Chr(10) + item
+            count = count + 1
+        end if
+    end for
+    writeRegistry("seen", kept)
+end sub
+
+function seenKey(prefix as string, parts as object) as string
+    out = prefix
+    for i = 0 to parts.Count() - 1
+        piece = asString(parts[i])
+        piece = piece.Replace(Chr(10), " ")
+        out = out + "|" + piece
+    end for
+    if Len(out) > 140 then out = Left(out, 140)
+    return out
+end function
+
+function eventSeenKey(item as object) as string
+    return seenKey("event", [asString(aaGet(item, "time")), asString(aaGet(item, "title")), asString(aaGet(item, "endTime")), asString(aaGet(item, "flag")), asString(aaGet(item, "notes"))])
+end function
+
+function botSeenKey(item as object) as string
+    return seenKey("bot", [LCase(trimText(aaGet(item, "bot"))), asString(aaGet(item, "timestamp"))])
+end function
+
+function widgetSeenKey(id as string, item as object) as string
+    return seenKey("widget", [id, asString(aaGet(item, "label")), asString(aaGet(item, "value")), asString(aaGet(item, "detail"))])
+end function
+
 function aaGet(source as dynamic, key as string) as dynamic
     if source = invalid then return invalid
     if type(source) <> "roAssociativeArray" then return invalid
@@ -343,6 +404,78 @@ function formatUpdated(iso as dynamic) as string
     if dt = invalid then return ""
     parts = formatClock(dt)
     return "Updated " + parts.hm + " " + parts.period
+end function
+
+function formatSent(iso as dynamic) as string
+    dt = parseIso(iso)
+    if dt = invalid then return ""
+    parts = formatClock(dt)
+    clock = parts.hm + " " + parts.period
+    now = localNow()
+    if sameCalendarDay(dt, now) then return "sent " + clock
+    if sameCalendarDay(dt, yesterdayLocal(now)) then return "Yesterday " + clock
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    name = ""
+    month = dt.GetMonth()
+    if month >= 1 and month <= 12 then name = months[month - 1]
+    return name + " " + Str(dt.GetDayOfMonth()).Trim() + ", " + clock
+end function
+
+function sameCalendarDay(a as object, b as object) as boolean
+    if a = invalid then return false
+    if b = invalid then return false
+    if a.GetYear() <> b.GetYear() then return false
+    if a.GetMonth() <> b.GetMonth() then return false
+    if a.GetDayOfMonth() <> b.GetDayOfMonth() then return false
+    return true
+end function
+
+function yesterdayLocal(now as object) as object
+    utc = CreateObject("roDateTime")
+    base = utc.AsSeconds()
+    i = 1
+    while i <= 36
+        ago = CreateObject("roDateTime")
+        ago.FromSeconds(base - (3600 * i))
+        ago.ToLocalTime()
+        if not sameCalendarDay(ago, now) then return ago
+        i = i + 1
+    end while
+    return now
+end function
+
+function wrapDetailText(text as string, width as integer) as object
+    lines = []
+    if text = "" then
+        lines.Push("")
+        return lines
+    end if
+    paragraphs = text.Split(Chr(10))
+    for p = 0 to paragraphs.Count() - 1
+        paragraph = asString(paragraphs[p])
+        if paragraph = "" then
+            lines.Push("")
+        else
+            words = paragraph.Split(" ")
+            line = ""
+            for w = 0 to words.Count() - 1
+                word = asString(words[w])
+                if word <> "" then
+                    if line = "" then
+                        line = word
+                    else if Len(line) + 1 + Len(word) <= width then
+                        line = line + " " + word
+                    else
+                        lines.Push(line)
+                        line = word
+                    end if
+                end if
+            end for
+            if line <> "" then lines.Push(line)
+        end if
+    end for
+    if lines.Count() = 0 then lines.Push("")
+    return lines
 end function
 
 function localNow() as object

@@ -52,14 +52,58 @@ export function formatSync(iso: string, timeZone: string): string {
 export function formatShortTime(iso: string, timeZone: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
+  return clockPhrase(date, timeZone);
+}
+
+/** When the bot sent the message: "sent 2:31 PM", "Yesterday 6:24 PM", or "Dec 16, 6:24 PM". */
+export function formatSent(iso: string, timeZone: string, now: Date): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const time = clockPhrase(date, timeZone);
+  const day = calendarDay(date, timeZone);
+  const today = calendarDay(now, timeZone);
+  if (day === today) return `sent ${time}`;
+  if (day === previousCalendarDay(now, timeZone)) return `Yesterday ${time}`;
+  const dateLabel = new Intl.DateTimeFormat("en-US", {
+    timeZone: safeZone(timeZone),
+    month: "short",
+    day: "numeric",
+  }).format(date);
+  return `${dateLabel}, ${time}`;
+}
+
+function clockPhrase(date: Date, timeZone: string): string {
   const parts = partsOf(date, timeZone, {
     hour: "numeric",
     minute: "2-digit",
     hour12: true,
   });
-  const hm = `${part(parts, "hour")}:${part(parts, "minute")}`;
-  const period = part(parts, "dayPeriod").toUpperCase();
-  return period === "PM" ? `${hm} PM` : hm;
+  return `${part(parts, "hour")}:${part(parts, "minute")} ${part(parts, "dayPeriod").toUpperCase()}`;
+}
+
+function calendarDay(date: Date, timeZone: string): string {
+  const parts = partsOf(date, timeZone, { year: "numeric", month: "2-digit", day: "2-digit" });
+  return `${part(parts, "year")}-${part(parts, "month")}-${part(parts, "day")}`;
+}
+
+function previousCalendarDay(now: Date, timeZone: string): string {
+  const today = calendarDay(now, timeZone);
+  let probe = new Date(now.getTime() - 20 * 60 * 60 * 1000);
+  for (let step = 0; step < 12; step += 1) {
+    const day = calendarDay(probe, timeZone);
+    if (day !== today) return day;
+    probe = new Date(probe.getTime() - 60 * 60 * 1000);
+  }
+  return calendarDay(new Date(now.getTime() - 24 * 60 * 60 * 1000), timeZone);
+}
+
+function safeZone(timeZone: string): string {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone }).format(new Date());
+    return timeZone;
+  } catch {
+    return "America/New_York";
+  }
 }
 
 export function refreshLabel(seconds: number): string {

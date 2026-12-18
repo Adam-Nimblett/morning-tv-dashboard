@@ -36,6 +36,10 @@ sub init()
     m.botStart = 0
     m.emailStart = 0
     m.detailOpen = false
+    m.detailScroll = 0
+    m.detailLines = []
+    m.returnCol = 1
+    m.seenMap = loadSeenMap()
     m.todayItems = []
     m.botItems = []
     m.emailItems = []
@@ -417,6 +421,7 @@ sub layoutChrome()
     m.panelH = panelH
     m.bodyH = panelH - m.headerH - 16
     if m.bodyH < 80 then m.bodyH = 80
+    paintCustomFocus()
     sizePanel(m.todayPanel, 0)
     sizePanel(m.botsPanel, 1)
     sizePanel(m.emailsPanel, 2)
@@ -730,16 +735,17 @@ sub renderToday()
             place(row.timeLabel, 28, 10, 120, 70)
             row.timeLabel.text = asString(aaGet(item, "time"))
             row.dot.translation = [156, 36]
-            row.dot.visible = blocked
+            row.dot.visible = blocked and not isSeen(eventSeenKey(item))
             titleX = 180
             titleW = m.panelW - titleX - 24
             countdown = ""
             if dataIndex = nextIndex then countdown = countdownLabel(startMin, endMin, nowMin)
-            if optional then
+            if optional or blocked then
                 place(row.titleLabel, titleX, 8, titleW, 40)
                 row.titleLabel.maxLines = 1
                 place(row.tagLabel, titleX, 48, titleW, 30)
                 tag = "Optional"
+                if blocked then tag = "Hard block"
                 if countdown <> "" then tag = tag + "  " + countdown
                 row.tagLabel.text = tag
                 row.tagLabel.visible = true
@@ -770,6 +776,7 @@ sub renderToday()
                 row.titleLabel.color = colorPrimary()
                 row.tagLabel.color = colorMuted()
             end if
+            if blocked and not past then row.tagLabel.color = colorAmber()
             row.titleLabel.text = asString(aaGet(item, "title"))
         else
             row.group.visible = false
@@ -792,7 +799,7 @@ sub renderBots()
             summary = asString(aaGet(item, "summary"))
             if name <> "" or summary <> "" then
                 usable.Push(item)
-                if asBool(aaGet(item, "needsAttention")) then needs = needs + 1
+                if asBool(aaGet(item, "needsAttention")) and not isSeen(botSeenKey(item)) then needs = needs + 1
             end if
         end if
     end for
@@ -830,27 +837,26 @@ sub renderBots()
         if i < shown and dataIndex < total then
             item = usable[dataIndex]
             attention = asBool(aaGet(item, "needsAttention"))
+            unread = attention and not isSeen(botSeenKey(item))
             row.group.visible = true
             row.group.translation = [0, i * m.botRowH]
             place(row.focus, 16, 4, m.panelW - 32, m.botRowH - 8)
             row.focus.visible = m.focusCol = 1 and dataIndex = m.focusRow
             place(row.rule, 28, 0, innerW, 1)
             row.dot.translation = [28, 18]
-            row.dot.visible = attention
+            row.dot.visible = unread
             nameX = 52
-            if not attention then nameX = 28
-            place(row.nameLabel, nameX, 8, 300, 34)
+            if not unread then nameX = 28
+            timeW = 228
+            timeX = m.panelW - 16 - timeW
+            nameW = timeX - nameX - 8
+            if nameW < 80 then nameW = 80
+            place(row.nameLabel, nameX, 8, nameW, 34)
             row.nameLabel.text = asString(aaGet(item, "bot"))
-            place(row.needsLabel, m.panelW - 210, 8, 178, 34)
-            if attention then
-                status = asString(aaGet(item, "statusLabel"))
-                if status = "" then status = "Needs OK"
-                row.needsLabel.text = status
-                row.needsLabel.visible = true
-            else
-                row.needsLabel.text = ""
-                row.needsLabel.visible = false
-            end if
+            place(row.needsLabel, timeX, 8, timeW, 34)
+            row.needsLabel.color = colorMuted()
+            row.needsLabel.text = formatSent(aaGet(item, "timestamp"))
+            row.needsLabel.visible = row.needsLabel.text <> ""
             place(row.summaryLabel, 28, 44, innerW, 62)
             row.summaryLabel.text = asString(aaGet(item, "summary"))
         else
@@ -964,7 +970,7 @@ sub renderCustom()
             if type(item) = "roAssociativeArray" then
                 attention = asBool(aaGet(item, "needsAttention"))
             end if
-            slot.dot.visible = attention
+            slot.dot.visible = attention and not isSeen(widgetSeenKey(asString(aaGet(widget, "id")), item))
             if line = "" then
                 slot.label.visible = false
                 slot.dot.visible = false
@@ -1011,6 +1017,14 @@ function onKeyEvent(key as string, press as boolean) as boolean
         if key = "back" or key = "OK" then
             closeDetail()
             return true
+        else if key = "up" then
+            m.detailScroll = m.detailScroll - 1
+            renderDetailPage()
+            return true
+        else if key = "down" then
+            m.detailScroll = m.detailScroll + 1
+            renderDetailPage()
+            return true
         end if
         return true
     end if
@@ -1030,10 +1044,22 @@ function onKeyEvent(key as string, press as boolean) as boolean
         openOptions()
         return true
     else if key = "left" then
-        if not m.locked then moveFocus(-1, 0)
+        if not m.locked then
+            if m.focusCol = 3 then
+                if m.customCount > 1 then nudgeCustom(-1)
+            else
+                moveFocus(-1, 0)
+            end if
+        end if
         return true
     else if key = "right" then
-        if not m.locked then moveFocus(1, 0)
+        if not m.locked then
+            if m.focusCol = 3 then
+                if m.customCount > 1 then nudgeCustom(1)
+            else
+                moveFocus(1, 0)
+            end if
+        end if
         return true
     else if key = "up" then
         if not m.locked then moveFocus(0, -1)
@@ -1053,6 +1079,28 @@ end function
 
 sub moveFocus(colDelta as integer, rowDelta as integer)
     if m.hasBoard <> true then return
+    if m.focusCol = 3 then
+        if rowDelta < 0 then
+            m.focusCol = m.returnCol
+            if m.focusCol < 0 or m.focusCol > 2 then m.focusCol = 1
+        end if
+        paintCustomFocus()
+        renderToday()
+        renderBots()
+        renderEmails()
+        renderCustom()
+        return
+    end if
+    if rowDelta > 0 and m.customCount > 0 and atColumnEnd() then
+        m.returnCol = m.focusCol
+        m.focusCol = 3
+        paintCustomFocus()
+        renderToday()
+        renderBots()
+        renderEmails()
+        renderCustom()
+        return
+    end if
     m.focusCol = m.focusCol + colDelta
     if m.focusCol < 0 then m.focusCol = 2
     if m.focusCol > 2 then m.focusCol = 0
@@ -1061,6 +1109,27 @@ sub moveFocus(colDelta as integer, rowDelta as integer)
     renderToday()
     renderBots()
     renderEmails()
+end sub
+
+function atColumnEnd() as boolean
+    count = 0
+    if m.focusCol = 0 then count = m.todayItems.Count()
+    if m.focusCol = 1 then count = m.botItems.Count()
+    if m.focusCol = 2 then
+        count = m.emailItems.Count()
+        if count > 5 then count = 5
+    end if
+    if count <= 0 then return m.customCount > 0
+    return m.focusRow >= count - 1
+end function
+
+sub paintCustomFocus()
+    if m.customBorder = invalid then return
+    if m.focusCol = 3 then
+        m.customBorder.color = "0xF8FAFC88"
+    else
+        m.customBorder.color = colorLine()
+    end if
 end sub
 
 sub openDetail()
@@ -1091,19 +1160,46 @@ sub openDetail()
         flag = asString(aaGet(item, "flag"))
         if flag <> "" then lines.Push(flag)
         body = joinBits(lines, Chr(10))
+        if isHardBlock(aaGet(item, "flag")) then markSeen(eventSeenKey(item))
+        renderToday()
     else if m.focusCol = 1 then
         if m.focusRow < 0 or m.focusRow >= m.botItems.Count() then return
         item = m.botItems[m.focusRow]
         kicker = "Grok Bots"
         title = asString(aaGet(item, "bot"))
         lines = []
+        sent = formatSent(aaGet(item, "timestamp"))
+        if sent <> "" then lines.Push(sent)
         status = asString(aaGet(item, "statusLabel"))
         if status <> "" then lines.Push(status)
-        summary = asString(aaGet(item, "summary"))
-        if summary <> "" then lines.Push(summary)
         detail = asString(aaGet(item, "detail"))
+        if detail = "" then detail = asString(aaGet(item, "summary"))
         if detail <> "" then lines.Push(detail)
         body = joinBits(lines, Chr(10))
+        markSeen(botSeenKey(item))
+        renderBots()
+    else if m.focusCol = 3 then
+        widgets = visibleCustom()
+        if m.customIndex < 0 or m.customIndex >= widgets.Count() then return
+        widget = widgets[m.customIndex]
+        kicker = "Widget"
+        title = asString(aaGet(widget, "title"))
+        if title = "" then title = "Widget"
+        lines = []
+        subtitle = asString(aaGet(widget, "subtitle"))
+        if subtitle <> "" then lines.Push(subtitle)
+        id = asString(aaGet(widget, "id"))
+        widgetItems = asArray(aaGet(widget, "items"))
+        for i = 0 to widgetItems.Count() - 1
+            widgetItem = widgetItems[i]
+            if type(widgetItem) = "roAssociativeArray" then
+                line = widgetLine(widgetItem)
+                if line <> "" then lines.Push(line)
+                markSeen(widgetSeenKey(id, widgetItem))
+            end if
+        end for
+        body = joinBits(lines, Chr(10))
+        renderCustom()
     else
         if m.focusRow < 0 or m.focusRow >= m.emailItems.Count() then return
         if m.focusRow > 4 then return
@@ -1124,9 +1220,42 @@ sub openDetail()
     if m.detailRoot = invalid then return
     m.detailKicker.text = kicker
     m.detailTitle.text = title
-    m.detailBody.text = body
+    m.detailLines = wrapDetailText(body, 70)
+    m.detailScroll = 0
+    renderDetailPage()
     m.detailRoot.visible = true
     m.detailOpen = true
+end sub
+
+sub renderDetailPage()
+    if m.detailBody = invalid then return
+    if m.detailLines = invalid then m.detailLines = []
+    pageSize = 12
+    maxStart = m.detailLines.Count() - pageSize
+    if maxStart < 0 then maxStart = 0
+    if m.detailScroll < 0 then m.detailScroll = 0
+    if m.detailScroll > maxStart then m.detailScroll = maxStart
+    shown = []
+    last = m.detailScroll + pageSize - 1
+    if last >= m.detailLines.Count() then last = m.detailLines.Count() - 1
+    for i = m.detailScroll to last
+        line = asString(m.detailLines[i])
+        if line = "" then line = " "
+        shown.Push(line)
+    end for
+    text = ""
+    for i = 0 to shown.Count() - 1
+        if i > 0 then text = text + Chr(10)
+        text = text + asString(shown[i])
+    end for
+    m.detailBody.text = text
+    if m.detailHint <> invalid then
+        if m.detailLines.Count() > pageSize then
+            m.detailHint.text = "Up / Down scrolls    OK closes"
+        else
+            m.detailHint.text = "OK closes"
+        end if
+    end if
 end sub
 
 sub closeDetail()
@@ -1175,11 +1304,16 @@ sub buildOverlays()
     m.detailRoot.appendChild(m.detailTitle)
     m.detailRoot.appendChild(m.detailBody)
     styleLabel(m.detailKicker, m.fontMeta, colorAmber(), "left", false, 1)
-    styleLabel(m.detailTitle, m.fontDate, colorPrimary(), "left", true, 3)
-    styleLabel(m.detailBody, m.fontDetail, colorSecondary(), "left", true, 14)
-    place(m.detailKicker, 300, 190, 1320, 36)
-    place(m.detailTitle, 300, 236, 1320, 150)
-    place(m.detailBody, 300, 400, 1320, 460)
+    styleLabel(m.detailTitle, m.fontDate, colorPrimary(), "left", true, 2)
+    styleLabel(m.detailBody, m.fontDetail, colorSecondary(), "left", true, 12)
+    m.detailBody.vertAlign = "top"
+    m.detailHint = CreateObject("roSGNode", "Label")
+    m.detailRoot.appendChild(m.detailHint)
+    styleLabel(m.detailHint, m.fontHint, colorMuted(), "left", false, 1)
+    place(m.detailKicker, 300, 180, 1320, 36)
+    place(m.detailTitle, 300, 220, 1320, 90)
+    place(m.detailBody, 300, 320, 1320, 500)
+    place(m.detailHint, 300, 840, 1320, 32)
     m.top.appendChild(m.detailRoot)
 end sub
 

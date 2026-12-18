@@ -33,7 +33,7 @@ Locally the board is stored in `.pglite`. The published app uses its hosted Post
 | GET | `/api/board` | Full board. Expired bot updates are omitted. Requires `X-View-Token`. |
 | GET | `/api/board/verify` | `{ "ok": true }` when `Authorization: Bearer <DASHBOARD_API_KEY>` is valid. Does not return the board. |
 | POST | `/api/snapshot` | Replace weather, day type, schedule, and flagged mail. Sets `isSample` to false and `lastSyncedAt` to now. Optional `customWidgets` are upserted. |
-| POST | `/api/updates` | Upsert one bot update by `id`. |
+| POST | `/api/updates` | Upsert the latest message for one bot. `bot` is the card key: a new post replaces every existing card for that bot, including cards stored under a different `id`. |
 | DELETE | `/api/updates/:id` | Dismiss a bot update. |
 | POST | `/api/widgets` | Upsert a custom widget (`list`, `metrics`, or `text`). |
 | DELETE | `/api/widgets/:id` | Remove a custom widget. |
@@ -96,19 +96,23 @@ Optional snapshot fields the refresh routine may send. Omit a field when you hav
 | `commute` | `{ destination, minutes, updatedAt }` or null | Drive time. Hidden unless the day is Haven onsite or BMP in-office. |
 | `alerts` | `{ title, detail, source, severity }[]` | Urgent strip. `severity` is `info`, `watch`, or `urgent`. Hidden when empty or omitted. |
 
-Bot updates are not part of the snapshot. `POST /api/updates` accepts an optional `detail` string for the longer bot card, alongside `summary` and `statusLabel`.
+Bot updates are not part of the snapshot. Each bot name is one card, showing that bot's latest message. `timestamp` is when the bot sent the message (`sent 2:31 PM`, or `Yesterday 6:24 PM` when it was the previous day), not when the board received the post. The card shows about two lines of `summary`. Opening the card shows `detail`, the full message, up to 4000 characters. Omit `expiresAt` to keep the card; a card is removed only when `expiresAt` is set and has passed, or when a newer post for the same bot replaces it.
+
+The yellow dot on a bot card, a hard-block event, or a custom-widget row clears when that item is opened (click or tap on the web, OK on Roku). Seen state stays on the device (`localStorage` in the browser, the channel registry on Roku) and survives refresh and the hourly snapshot. The dot comes back when that item's content changes: for a bot, when `timestamp` changes.
 
 ```json
 {
   "id": "reed-seo",
   "bot": "Reed",
   "summary": "Two posts are ready.",
+  "detail": "Full message from Reed, up to 4000 characters.",
   "needsAttention": true,
   "statusLabel": "Needs OK",
-  "timestamp": "2026-12-17T07:45:00-05:00",
-  "expiresAt": "2026-12-18T00:00:00-05:00"
+  "timestamp": "2026-12-17T14:31:00-05:00"
 }
 ```
+
+`id` is stored. A later post for the same `bot` with a new `id` deletes the old card. Set `expiresAt` only when the card should disappear at that time.
 
 ```json
 {

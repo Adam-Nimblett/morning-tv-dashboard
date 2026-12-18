@@ -1,16 +1,19 @@
 import type { Board, BotUpdate, CustomWidget, FlaggedEmail, ScheduleItem, WidgetItem } from "@/lib/types";
-import { countLabel, formatShortTime, needsLabel, visibleWidgetIds } from "@/lib/format";
+import { countLabel, formatSent, formatShortTime, needsLabel, visibleWidgetIds } from "@/lib/format";
 import { decorateSchedule } from "@/lib/present";
+import { botSeenKey, eventSeenKey, widgetSeenKey } from "@/lib/seen";
 
-export type BoardDetail = { kicker: string; title: string; lines: string[] };
+export type BoardDetail = { kicker: string; title: string; lines: string[]; body?: string; seenKey?: string };
 
 export function WidgetDock({
   board,
   now,
+  seenKeys,
   onOpen,
 }: {
   board: Board;
   now: Date;
+  seenKeys: Set<string>;
   onOpen: (detail: BoardDetail) => void;
 }) {
   const ids = visibleWidgetIds(board);
@@ -26,17 +29,27 @@ export function WidgetDock({
         </section>
       ) : null}
       {ids.map((id) => {
-        if (id === "today") return <Today key={id} board={board} now={now} onOpen={onOpen} />;
+        if (id === "today") return <Today key={id} board={board} now={now} seenKeys={seenKeys} onOpen={onOpen} />;
         if (id === "flagged") return <Flagged key={id} board={board} timeZone={board.timezone} onOpen={onOpen} />;
-        if (id === "bots") return <Bots key={id} board={board} onOpen={onOpen} />;
+        if (id === "bots") return <Bots key={id} board={board} now={now} seenKeys={seenKeys} onOpen={onOpen} />;
         const widget = widgets.get(id);
-        return widget ? <CustomPanel key={id} widget={widget} /> : null;
+        return widget ? <CustomPanel key={id} widget={widget} seenKeys={seenKeys} onOpen={onOpen} /> : null;
       })}
     </main>
   );
 }
 
-function Today({ board, now, onOpen }: { board: Board; now: Date; onOpen: (detail: BoardDetail) => void }) {
+function Today({
+  board,
+  now,
+  seenKeys,
+  onOpen,
+}: {
+  board: Board;
+  now: Date;
+  seenKeys: Set<string>;
+  onOpen: (detail: BoardDetail) => void;
+}) {
   const rows = decorateSchedule(board.schedule, now, board.timezone);
   return (
     <section className="p" aria-label="Today">
@@ -56,7 +69,7 @@ function Today({ board, now, onOpen }: { board: Board; now: Date; onOpen: (detai
             <div className="l1">
               <div className="t">{row.item.time}</div>
               <div className="n">
-                {row.item.flag === "hard-block" ? <span className="dot" /> : null}
+                {row.item.flag === "hard-block" && !seenKeys.has(eventSeenKey(row.item)) ? <span className="dot" /> : null}
                 {row.item.title}
               </div>
             </div>
@@ -106,8 +119,18 @@ function Flagged({
   );
 }
 
-function Bots({ board, onOpen }: { board: Board; onOpen: (detail: BoardDetail) => void }) {
-  const needs = board.botUpdates.filter((update) => update.needsAttention).length;
+function Bots({
+  board,
+  now,
+  seenKeys,
+  onOpen,
+}: {
+  board: Board;
+  now: Date;
+  seenKeys: Set<string>;
+  onOpen: (detail: BoardDetail) => void;
+}) {
+  const needs = board.botUpdates.filter((update) => update.needsAttention && !seenKeys.has(botSeenKey(update))).length;
   return (
     <section className="p" aria-label="Grok Bots">
       <div className="h">
@@ -116,33 +139,42 @@ function Bots({ board, onOpen }: { board: Board; onOpen: (detail: BoardDetail) =
       </div>
       <div className="rows">
         {board.botUpdates.length === 0 ? <div className="empty">No updates</div> : null}
-        {board.botUpdates.map((update) => (
-          <button className="r" key={update.id} type="button" onClick={() => onOpen(botDetail(update, board.timezone))}>
-            <div className="l1">
-              <div className="n">
-                {update.needsAttention ? <span className="dot" /> : null}
-                {update.bot}
+        {board.botUpdates.map((update) => {
+          const key = botSeenKey(update);
+          const unread = update.needsAttention && !seenKeys.has(key);
+          return (
+            <button className="r" key={update.id} type="button" onClick={() => onOpen(botDetail(update, board.timezone, now))}>
+              <div className="l1">
+                <div className="n">
+                  {unread ? <span className="dot" /> : null}
+                  {update.bot}
+                </div>
+                <div className="meta">
+                  {update.needsAttention && update.statusLabel ? (
+                    <span className="status-quiet">{update.statusLabel} · </span>
+                  ) : null}
+                  {formatSent(update.timestamp, board.timezone, now)}
+                </div>
               </div>
-              <div className="meta">
-                {update.needsAttention && update.statusLabel ? (
-                  <>
-                    <span className="amber">{update.statusLabel}</span>
-                    {" · "}
-                  </>
-                ) : null}
-                {formatShortTime(update.timestamp, board.timezone)}
-              </div>
-            </div>
-            <div className="sub">{update.summary}</div>
-          </button>
-        ))}
+              <div className="sub">{update.summary}</div>
+            </button>
+          );
+        })}
       </div>
     </section>
   );
 }
 
-function CustomPanel({ widget }: { widget: CustomWidget }) {
-  const attention = widget.items.filter((item) => item.needsAttention).length;
+function CustomPanel({
+  widget,
+  seenKeys,
+  onOpen,
+}: {
+  widget: CustomWidget;
+  seenKeys: Set<string>;
+  onOpen: (detail: BoardDetail) => void;
+}) {
+  const attention = widget.items.filter((item) => item.needsAttention && !seenKeys.has(widgetSeenKey(widget.id, item))).length;
   const meta = widget.subtitle || (attention > 0 ? needsLabel(attention) : null);
   return (
     <section className="p" aria-label={widget.title}>
@@ -150,9 +182,9 @@ function CustomPanel({ widget }: { widget: CustomWidget }) {
         <b>{widget.title}</b>
         {meta ? <i>{meta}</i> : null}
       </div>
-      {widget.type === "metrics" ? <Metrics items={widget.items} /> : null}
-      {widget.type === "text" ? <TextItems items={widget.items} /> : null}
-      {widget.type === "list" ? <ListItems items={widget.items} /> : null}
+      {widget.type === "metrics" ? <Metrics widget={widget} seenKeys={seenKeys} onOpen={onOpen} /> : null}
+      {widget.type === "text" ? <TextItems widget={widget} seenKeys={seenKeys} onOpen={onOpen} /> : null}
+      {widget.type === "list" ? <ListItems widget={widget} seenKeys={seenKeys} onOpen={onOpen} /> : null}
     </section>
   );
 }
@@ -170,6 +202,7 @@ function eventDetail(item: ScheduleItem, countdown: string): BoardDetail {
   return {
     kicker: "Today",
     title: item.title,
+    seenKey: eventSeenKey(item),
     lines: [
       when,
       countdown,
@@ -196,72 +229,106 @@ function emailDetail(email: FlaggedEmail, timeZone: string): BoardDetail {
   };
 }
 
-function botDetail(update: BotUpdate, timeZone: string): BoardDetail {
+function botDetail(update: BotUpdate, timeZone: string, now: Date): BoardDetail {
+  const sent = formatSent(update.timestamp, timeZone, now);
   return {
     kicker: "Grok Bots",
     title: update.bot,
-    lines: [
-      update.statusLabel ?? "",
-      formatShortTime(update.timestamp, timeZone),
-      update.summary,
-      update.detail ?? "",
-    ].filter((line) => line.trim().length > 0),
+    seenKey: botSeenKey(update),
+    lines: [sent, update.statusLabel ?? ""].filter((line) => line.trim().length > 0),
+    body: update.detail?.trim() ? update.detail : update.summary,
   };
 }
 
-function ListItems({ items }: { items: WidgetItem[] }) {
+function widgetDetail(widget: CustomWidget, item: WidgetItem): BoardDetail {
+  return {
+    kicker: widget.title,
+    title: item.label || widget.title,
+    seenKey: widgetSeenKey(widget.id, item),
+    lines: [item.value, item.detail].filter((line) => line.trim().length > 0),
+  };
+}
+
+function ListItems({
+  widget,
+  seenKeys,
+  onOpen,
+}: {
+  widget: CustomWidget;
+  seenKeys: Set<string>;
+  onOpen: (detail: BoardDetail) => void;
+}) {
+  const items = widget.items;
   if (items.length === 0) return <div className="empty">Nothing here</div>;
   return (
     <div className="rows">
       {items.map((item, index) => (
-        <div className="r" key={`${item.label}-${index}`}>
+        <button className="r" key={`${item.label}-${index}`} type="button" onClick={() => onOpen(widgetDetail(widget, item))}>
           <div className="l1">
             <div className="n">
-              {item.needsAttention ? <span className="dot" /> : null}
+              {item.needsAttention && !seenKeys.has(widgetSeenKey(widget.id, item)) ? <span className="dot" /> : null}
               {item.label}
             </div>
             {item.value ? <div className="meta">{item.value}</div> : null}
           </div>
           {item.detail ? <div className="sub">{item.detail}</div> : null}
-        </div>
+        </button>
       ))}
     </div>
   );
 }
 
-function Metrics({ items }: { items: WidgetItem[] }) {
+function Metrics({
+  widget,
+  seenKeys,
+  onOpen,
+}: {
+  widget: CustomWidget;
+  seenKeys: Set<string>;
+  onOpen: (detail: BoardDetail) => void;
+}) {
+  const items = widget.items;
   if (items.length === 0) return <div className="empty">Nothing here</div>;
   return (
     <div className="metrics">
       {items.map((item, index) => (
-        <div className="metric" key={`${item.label}-${index}`}>
+        <button className="metric metric-btn" key={`${item.label}-${index}`} type="button" onClick={() => onOpen(widgetDetail(widget, item))}>
           <div className="ml">
-            {item.needsAttention ? <span className="dot" /> : null}
+            {item.needsAttention && !seenKeys.has(widgetSeenKey(widget.id, item)) ? <span className="dot" /> : null}
             {item.label}
           </div>
           <div className="mv">{item.value}</div>
           {item.detail ? <div className="md">{item.detail}</div> : null}
-        </div>
+        </button>
       ))}
     </div>
   );
 }
 
-function TextItems({ items }: { items: WidgetItem[] }) {
+function TextItems({
+  widget,
+  seenKeys,
+  onOpen,
+}: {
+  widget: CustomWidget;
+  seenKeys: Set<string>;
+  onOpen: (detail: BoardDetail) => void;
+}) {
+  const items = widget.items;
   if (items.length === 0) return <div className="empty">Nothing here</div>;
   return (
     <div className="rows">
       {items.map((item, index) => (
-        <div className="text-block" key={`${item.label}-${index}`}>
+        <button className="text-block text-btn-row" key={`${item.label}-${index}`} type="button" onClick={() => onOpen(widgetDetail(widget, item))}>
           {item.label ? (
             <div className="n">
-              {item.needsAttention ? <span className="dot" /> : null}
+              {item.needsAttention && !seenKeys.has(widgetSeenKey(widget.id, item)) ? <span className="dot" /> : null}
               {item.label}
             </div>
           ) : null}
           {item.value ? <div className="sub">{item.value}</div> : null}
           {item.detail ? <div className="sub">{item.detail}</div> : null}
-        </div>
+        </button>
       ))}
     </div>
   );

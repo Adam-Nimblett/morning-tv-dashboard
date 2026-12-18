@@ -24,9 +24,9 @@ a { color: inherit; }
 .bg.mountains,
 .bg.skyline,
 .bg.slate {
-  top: -560px;
-  height: 1680px;
-  background-position: center;
+  inset: 0;
+  height: 100%;
+  background-position: center 30%;
   background-size: cover;
   background-repeat: no-repeat;
   filter: saturate(0.9) brightness(0.92);
