@@ -238,33 +238,33 @@ function epochSeconds(year as integer, month as integer, day as integer, hour as
     return days * 86400 + hour * 3600 + minute * 60 + second
 end function
 
-function parseIso(value as dynamic) as object
+function parseIsoSeconds(value as dynamic) as integer
     text = asString(value)
-    if Len(text) < 19 then return invalid
-    if Mid(text, 5, 1) <> "-" then return invalid
-    if Mid(text, 8, 1) <> "-" then return invalid
+    if Len(text) < 19 then return -1
+    if Mid(text, 5, 1) <> "-" then return -1
+    if Mid(text, 8, 1) <> "-" then return -1
     marker = Mid(text, 11, 1)
     if marker <> "T" then
-        if marker <> "t" then return invalid
+        if marker <> "t" then return -1
     end if
-    if Mid(text, 14, 1) <> ":" then return invalid
-    if Mid(text, 17, 1) <> ":" then return invalid
+    if Mid(text, 14, 1) <> ":" then return -1
+    if Mid(text, 17, 1) <> ":" then return -1
     year = toInt(Mid(text, 1, 4))
     month = toInt(Mid(text, 6, 2))
     day = toInt(Mid(text, 9, 2))
     hour = toInt(Mid(text, 12, 2))
     minute = toInt(Mid(text, 15, 2))
     second = toInt(Mid(text, 18, 2))
-    if month < 1 then return invalid
-    if month > 12 then return invalid
-    if day < 1 then return invalid
-    if day > 31 then return invalid
-    if hour < 0 then return invalid
-    if hour > 23 then return invalid
-    if minute < 0 then return invalid
-    if minute > 59 then return invalid
-    if second < 0 then return invalid
-    if second > 60 then return invalid
+    if month < 1 then return -1
+    if month > 12 then return -1
+    if day < 1 then return -1
+    if day > 31 then return -1
+    if hour < 0 then return -1
+    if hour > 23 then return -1
+    if minute < 0 then return -1
+    if minute > 59 then return -1
+    if second < 0 then return -1
+    if second > 60 then return -1
     offsetMin = 0
     rest = ""
     if Len(text) > 19 then rest = Mid(text, 20)
@@ -295,7 +295,12 @@ function parseIso(value as dynamic) as object
         end if
         offsetMin = sign * (hh * 60 + mm)
     end if
-    utc = epochSeconds(year, month, day, hour, minute, second) - (offsetMin * 60)
+    return epochSeconds(year, month, day, hour, minute, second) - (offsetMin * 60)
+end function
+
+function parseIso(value as dynamic) as object
+    utc = parseIsoSeconds(value)
+    if utc < 0 then return invalid
     dt = CreateObject("roDateTime")
     if dt = invalid then return invalid
     dt.FromSeconds(utc)
@@ -550,12 +555,10 @@ function rainLine(weather as object) as string
 end function
 
 function ageMinutes(iso as dynamic) as integer
-    dt = parseIso(iso)
-    if dt = invalid then return -1
+    utc = parseIsoSeconds(iso)
+    if utc < 0 then return -1
     nowDt = CreateObject("roDateTime")
-    nowDt.ToLocalTime()
-    dt.ToLocalTime()
-    delta = nowDt.AsSeconds() - dt.AsSeconds()
+    delta = nowDt.AsSeconds() - utc
     if delta < 0 then delta = 0
     return Int(delta / 60)
 end function
