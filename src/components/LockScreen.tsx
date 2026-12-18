@@ -27,7 +27,7 @@ export function LockScreen({
           void Promise.resolve(onSubmit(token)).finally(() => setBusy(false));
         }}
       >
-        <h1>Locked — enter view token or open your private bookmark URL</h1>
+        <h1>Locked — enter view token</h1>
         <input
           type="password"
           name="view-token"

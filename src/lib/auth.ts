@@ -10,25 +10,38 @@ const MAX_IP_LENGTH = 64;
 type FailureBucket = { stamps: number[]; touched: number };
 type LimitStore = { buckets: Map<string, FailureBucket> };
 
-function limits(): { read: LimitStore; write: LimitStore } {
-  const g = globalThis as unknown as { __morningAuthLimits?: { read: LimitStore; write: LimitStore } };
+const GLOBAL_MAX_FAILURES = 200;
+
+type Limits = {
+  read: LimitStore;
+  write: LimitStore;
+  readGlobal: FailureBucket;
+  writeGlobal: FailureBucket;
+};
+
+function limits(): Limits {
+  const g = globalThis as unknown as { __morningAuthLimits?: Limits };
   g.__morningAuthLimits ??= {
     read: { buckets: new Map() },
     write: { buckets: new Map() },
+    readGlobal: { stamps: [], touched: 0 },
+    writeGlobal: { stamps: [], touched: 0 },
   };
   return g.__morningAuthLimits;
 }
 
 /**
- * The first hop of X-Forwarded-For is the client the edge saw. X-Real-IP is
- * the fallback. Anything else shares one local bucket so a missing header
- * cannot invent a new map entry.
+ * Only the right-most X-Forwarded-For hop is the address the platform's proxy
+ * appended. Earlier hops are whatever the visitor sent, so they are ignored.
+ * A missing or unusable hop shares one local bucket and still counts toward
+ * the global backstop.
  */
 function clientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
-  const firstHop = forwarded?.split(",")[0]?.trim() ?? "";
-  const real = request.headers.get("x-real-ip")?.trim() ?? "";
-  const candidate = (firstHop || real).slice(0, MAX_IP_LENGTH);
+  if (!forwarded) return "unknown";
+  const hops = forwarded.split(",");
+  const last = hops[hops.length - 1]?.trim() ?? "";
+  const candidate = last.slice(0, MAX_IP_LENGTH);
   if (!/^[0-9a-fA-F:.]+$/.test(candidate)) return "unknown";
   return candidate.toLowerCase();
 }
@@ -97,21 +110,16 @@ function writeCandidates(request: Request): string[] {
   return found;
 }
 
-function readCandidates(request: Request): string[] {
-  const found: string[] = [];
-  pushCandidate(found, bearer(request));
-  pushCandidate(found, request.headers.get("x-view-token"));
-  pushCandidate(found, request.headers.get("x-api-key"));
-  try {
-    pushCandidate(found, new URL(request.url).searchParams.get("token"));
-  } catch {
-    // A malformed URL has no usable query token.
-  }
-  return found;
+function viewToken(request: Request): { value: string; usable: boolean } {
+  const raw = request.headers.get("x-view-token")?.trim() ?? "";
+  const usable = raw.length > 0 && raw.length <= MAX_TOKEN_LENGTH;
+  return { value: usable ? raw : " ", usable };
 }
 
-function limited(bucket: FailureBucket): boolean {
-  return bucket.stamps.length >= MAX_FAILURES;
+function limited(bucket: FailureBucket, max: number): boolean {
+  const now = Date.now();
+  bucket.stamps = bucket.stamps.filter((stamp) => now - stamp < WINDOW_MS);
+  return bucket.stamps.length >= max;
 }
 
 function noteFailure(bucket: FailureBucket): boolean {
@@ -153,8 +161,9 @@ export function authorizeWrite(request: Request): Response | null {
     );
   }
 
-  const bucket = bucketFor(limits().write, clientIp(request));
-  if (limited(bucket)) return rateLimited();
+  const store = limits();
+  const bucket = bucketFor(store.write, clientIp(request));
+  if (limited(store.writeGlobal, GLOBAL_MAX_FAILURES) || limited(bucket, MAX_FAILURES)) return rateLimited();
 
   const provided = writeCandidates(request);
   const expectedDigest = digest(expected);
@@ -164,15 +173,19 @@ export function authorizeWrite(request: Request): Response | null {
     allowed = sameSecret(value, expectedDigest) || allowed;
   }
   if (!allowed) {
-    if (noteFailure(bucket)) return rateLimited();
+    const globalHit = noteFailure(store.writeGlobal);
+    const ipHit = noteFailure(bucket);
+    if (globalHit && store.writeGlobal.stamps.length >= GLOBAL_MAX_FAILURES) return rateLimited();
+    if (ipHit) return rateLimited();
     return unauthorized("Missing or invalid API key.");
   }
   return null;
 }
 
 /**
- * Reads stay closed until DASHBOARD_VIEW_TOKEN is configured. A request may
- * present that view token or DASHBOARD_API_KEY, so a bot can keep using one key.
+ * Reads stay closed until DASHBOARD_VIEW_TOKEN is configured. The only
+ * accepted credential is that view token in X-View-Token. The write key and
+ * query-string tokens are not credentials for a read.
  */
 export function authorizeRead(request: Request): Response | null {
   const view = process.env.DASHBOARD_VIEW_TOKEN?.trim() ?? "";
@@ -186,23 +199,15 @@ export function authorizeRead(request: Request): Response | null {
     );
   }
 
-  const bucket = bucketFor(limits().read, clientIp(request));
-  if (limited(bucket)) return rateLimited();
+  const store = limits();
+  const bucket = bucketFor(store.read, clientIp(request));
+  if (limited(store.readGlobal, GLOBAL_MAX_FAILURES) || limited(bucket, MAX_FAILURES)) return rateLimited();
 
-  const apiKey = process.env.DASHBOARD_API_KEY?.trim() ?? "";
-  const provided = readCandidates(request);
-  const viewDigest = digest(view);
-  const keyDigest = apiKey ? digest(apiKey) : null;
-  const values = provided.length > 0 ? provided : [""];
-  let allowed = false;
-  for (const value of values) {
-    const hashed = digest(value);
-    const viewOk = timingSafeEqual(hashed, viewDigest);
-    const keyOk = keyDigest ? timingSafeEqual(hashed, keyDigest) : false;
-    allowed = allowed || viewOk || keyOk;
-  }
+  const provided = viewToken(request);
+  const allowed = sameSecret(provided.value, digest(view)) && provided.usable;
   if (!allowed) {
-    if (noteFailure(bucket)) return rateLimited();
+    noteFailure(store.readGlobal);
+    if (noteFailure(bucket) || store.readGlobal.stamps.length >= GLOBAL_MAX_FAILURES) return rateLimited();
     return unauthorized("Missing or invalid view token.");
   }
   return null;

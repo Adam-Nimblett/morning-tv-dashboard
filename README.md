@@ -13,7 +13,7 @@ npm run dev
 
 Open `/` for the board and `/settings` for temperature, widgets, refresh, and backdrop. Settings are stored on the server. The API key stays in the browser that saves them (`localStorage`); the TV view never asks for it.
 
-Reads stay closed until `DASHBOARD_VIEW_TOKEN` is set. `GET /api/board` accepts that view token, and also accepts `DASHBOARD_API_KEY`, so a bot can keep using one key. When the view token is unset, `GET /api/board` returns `503`. Write routes read `DASHBOARD_API_KEY`. When that variable is unset, writes return `503`. The view token cannot authorize a write.
+Reads stay closed until `DASHBOARD_VIEW_TOKEN` is set. `GET /api/board` accepts only that view token in the `X-View-Token` header. When the view token is unset, `GET /api/board` returns `503`. Write routes, and `GET /api/board/verify`, read `DASHBOARD_API_KEY` from `Authorization: Bearer`. When that variable is unset, those routes return `503`. The view token cannot authorize a write, and the write key cannot read the board.
 
 ```bash
 DASHBOARD_VIEW_TOKEN=local-view-token DASHBOARD_API_KEY=local-dev-key npm run dev
@@ -26,11 +26,12 @@ Locally the board is stored in `.pglite`. The published app uses its hosted Post
 
 ## API
 
-`GET /api/board` needs `DASHBOARD_VIEW_TOKEN` via `?token=`, `X-View-Token`, or `Authorization: Bearer`, or `DASHBOARD_API_KEY` via `Authorization: Bearer` or `X-Api-Key`. Every other route needs `Authorization: Bearer <DASHBOARD_API_KEY>` or `X-Api-Key: <DASHBOARD_API_KEY>`. A missing view token is `401`. An unconfigured view token is `503` with `reads_locked`. The TV saves a working `?token=` value in `localStorage` and reuses it on `/` and `/settings`.
+`GET /api/board` needs `X-View-Token: <DASHBOARD_VIEW_TOKEN>`. A missing or wrong view token is `401`. An unconfigured view token is `503` with `reads_locked`. Do not put the token in the URL. If a browser still opens `/?token=...`, the page stores it in `localStorage` and removes it from the address bar. Every write, and `GET /api/board/verify`, needs `Authorization: Bearer <DASHBOARD_API_KEY>`. `GET /api/board/verify` returns `{ "ok": true }` and does not include the board.
 
 | Method | Path | Role |
 | --- | --- | --- |
-| GET | `/api/board` | Full board. Expired bot updates are omitted. |
+| GET | `/api/board` | Full board. Expired bot updates are omitted. Requires `X-View-Token`. |
+| GET | `/api/board/verify` | `{ "ok": true }` when `Authorization: Bearer <DASHBOARD_API_KEY>` is valid. Does not return the board. |
 | POST | `/api/snapshot` | Replace weather, day type, schedule, and flagged mail. Sets `isSample` to false and `lastSyncedAt` to now. Optional `customWidgets` are upserted. |
 | POST | `/api/updates` | Upsert one bot update by `id`. |
 | DELETE | `/api/updates/:id` | Dismiss a bot update. |

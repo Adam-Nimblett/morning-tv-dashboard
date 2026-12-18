@@ -50,13 +50,13 @@ assert(health.body?.db === "ok" || health.body?.db === "down", `health db ${heal
 const home = await request("/");
 assert(home.status === 200, `home ${home.status}`);
 assert(home.text.includes("noindex, nofollow"), "home robots meta");
-assert(home.text.includes("Locked — enter view token or open your private bookmark URL"), "home lock screen");
+assert(home.text.includes("Locked — enter view token"), "home lock screen");
 assertPrivate(home.text, "home");
 assertFrame(home, "home");
 
 const settingsPage = await request("/settings");
 assert(settingsPage.status === 200, `settings page ${settingsPage.status}`);
-assert(settingsPage.text.includes("Locked — enter view token or open your private bookmark URL"), "settings lock screen");
+assert(settingsPage.text.includes("Locked — enter view token"), "settings lock screen");
 assertPrivate(settingsPage.text, "settings page");
 assertFrame(settingsPage, "settings");
 
@@ -91,32 +91,43 @@ if (!view) {
   const attacker = "203.0.113.10";
   const owner = "203.0.113.20";
   for (let attempt = 0; attempt < 39; attempt += 1) {
-    const miss = await request("/api/board", { headers: { "x-forwarded-for": `${attacker}, 10.0.0.1` } });
+    const miss = await request("/api/board", {
+      headers: { "x-forwarded-for": `198.51.100.${attempt}, ${attacker}` },
+    });
     assert(miss.status === 401, `attacker attempt ${attempt} ${miss.status}`);
   }
-  const lockedIp = await request("/api/board", { headers: { "x-forwarded-for": attacker } });
+  const lockedIp = await request("/api/board", { headers: { "x-forwarded-for": `198.51.100.250, ${attacker}` } });
   assert(lockedIp.status === 429, `attacker lockout ${lockedIp.status}`);
-  const ownerMiss = await request("/api/board", { headers: { "x-real-ip": owner } });
+  const ownerMiss = await request("/api/board", { headers: { "x-forwarded-for": `198.51.100.1, ${owner}` } });
   assert(ownerMiss.status === 401, `other client still unauthorized ${ownerMiss.status}`);
-  const ownerHit = await request("/api/board", { headers: { "x-real-ip": owner, "x-view-token": view } });
+  const ownerHit = await request("/api/board", {
+    headers: { "x-forwarded-for": `198.51.100.1, ${owner}`, "x-view-token": view },
+  });
   assert(ownerHit.status === 200, `other client still reads ${ownerHit.status}`);
 
-  const wrong = await request(`/api/board?token=${encodeURIComponent("not-the-view-token")}`);
-  assert(wrong.status === 401, `bad query token ${wrong.status}`);
-  assertPrivate(wrong.text, "bad query token");
+  const wrong = await request(`/api/board?token=${encodeURIComponent(view)}`, {
+    headers: { "x-forwarded-for": `198.51.100.1, ${owner}` },
+  });
+  assert(wrong.status === 401, `query token must not authorize a read, got ${wrong.status}`);
+  assertPrivate(wrong.text, "query token");
 
   const headerToken = await request("/api/board", { headers: { "x-view-token": view } });
   assert(headerToken.status === 200, `x-view-token ${headerToken.status}`);
   const bearerToken = await request("/api/board", { headers: { authorization: `Bearer ${view}` } });
-  assert(bearerToken.status === 200, `view bearer ${bearerToken.status}`);
+  assert(bearerToken.status === 401, `view bearer must not read, got ${bearerToken.status}`);
 
-  board = await request(`/api/board?token=${encodeURIComponent(view)}`);
-  assert(board.status === 200, `GET /api/board?token status ${board.status}`);
+  board = await request("/api/board", { headers: { "x-view-token": view } });
+  assert(board.status === 200, `GET /api/board with view token status ${board.status}`);
   if (key) {
     const byKey = await request("/api/board", { headers: { authorization: `Bearer ${key}` } });
-    assert(byKey.status === 200, `api key read ${byKey.status}`);
+    assert(byKey.status === 401, `api key must not read the board, got ${byKey.status}`);
     const byHeader = await request("/api/board", { headers: { "x-api-key": key } });
-    assert(byHeader.status === 200, `x-api-key read ${byHeader.status}`);
+    assert(byHeader.status === 401, `x-api-key must not read the board, got ${byHeader.status}`);
+    const verify = await request("/api/board/verify", { headers: { authorization: `Bearer ${key}` } });
+    assert(verify.status === 200 && verify.body?.ok === true, `verify ${verify.status}`);
+    assert(!JSON.stringify(verify.body).includes("Tampa"), "verify does not return the board");
+    const verifyDenied = await request("/api/board/verify", { headers: { "x-view-token": view } });
+    assert(verifyDenied.status === 401, `view token must not verify, got ${verifyDenied.status}`);
     const viewWrite = await request("/api/snapshot", {
       method: "POST",
       headers: authHeaders(view),

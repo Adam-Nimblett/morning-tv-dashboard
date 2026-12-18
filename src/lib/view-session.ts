@@ -47,29 +47,32 @@ export function clearViewToken(): void {
   }
 }
 
-export function rememberViewToken(token: string): void {
-  try {
-    window.localStorage.setItem(VIEW_TOKEN_KEY, token);
-  } catch {
-    return;
-  }
+export function scrubViewTokenFromUrl(): void {
   const url = new URL(window.location.href);
   if (!url.searchParams.has("token")) return;
   url.searchParams.delete("token");
   window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
 }
 
+export function rememberViewToken(token: string): void {
+  try {
+    window.localStorage.setItem(VIEW_TOKEN_KEY, token);
+  } catch {
+    scrubViewTokenFromUrl();
+    return;
+  }
+  scrubViewTokenFromUrl();
+}
+
 export async function fetchBoard(
   token: string,
 ): Promise<{ ok: true; board: Board } | { ok: false; status: number }> {
   try {
-    const headerSafe = /^[\t\x20-\x7e]+$/.test(token);
-    const response = headerSafe
-      ? await fetch("/api/board", {
-          cache: "no-store",
-          headers: { "x-view-token": token },
-        })
-      : await fetch(`/api/board?token=${encodeURIComponent(token)}`, { cache: "no-store" });
+    if (!/^[\t\x20-\x7e]+$/.test(token)) return { ok: false, status: 401 };
+    const response = await fetch("/api/board", {
+      cache: "no-store",
+      headers: { "x-view-token": token },
+    });
     if (!response.ok) return { ok: false, status: response.status };
     return { ok: true, board: (await response.json()) as Board };
   } catch {

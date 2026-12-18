@@ -249,8 +249,8 @@ POST   /api/widgets
 DELETE /api/widgets/:id
 PUT    /api/settings`}</pre>
             <p className="hint">
-              <code>GET /api/board</code> needs <code>DASHBOARD_VIEW_TOKEN</code> (<code>?token=</code>, <code>X-View-Token</code>, or <code>Authorization: Bearer</code>) or <code>DASHBOARD_API_KEY</code>.
-              Writes send <code>Authorization: Bearer</code> or <code>X-Api-Key</code> using <code>DASHBOARD_API_KEY</code>. The view token cannot change the board.
+              <code>GET /api/board</code> needs <code>DASHBOARD_VIEW_TOKEN</code> in <code>X-View-Token</code>.
+              Writes and <code>GET /api/board/verify</code> send <code>Authorization: Bearer</code> using <code>DASHBOARD_API_KEY</code>. The view token cannot change the board.
               Weather is stored in Celsius. Clients should honor <code>settings.widgetOrder</code> and <code>settings.hiddenWidgets</code>.
               A snapshot replaces the day, sets <code>isSample</code> to false, and may upsert <code>customWidgets</code>.
               Widget types are <code>list</code>, <code>metrics</code>, and <code>text</code>.

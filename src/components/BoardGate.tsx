@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Board } from "@/lib/types";
-import { clearViewToken, fetchBoard, migrateStoredWidgetOrder, readStoredViewToken, rememberViewToken } from "@/lib/view-session";
+import { clearViewToken, fetchBoard, migrateStoredWidgetOrder, readStoredViewToken, rememberViewToken, scrubViewTokenFromUrl } from "@/lib/view-session";
 import { Dashboard } from "./Dashboard";
 import { LockScreen } from "./LockScreen";
 import { SettingsForm } from "./SettingsForm";
@@ -22,6 +22,7 @@ export function BoardGate({ view }: { view: "board" | "settings" }) {
       const result = await fetchBoard(candidate);
       if (cancelled) return;
       if (!result.ok) {
+        if (fromUrl) scrubViewTokenFromUrl();
         if (result.status === 401 && !fromUrl) clearViewToken();
         setNotice(noticeFor(result.status));
         return;

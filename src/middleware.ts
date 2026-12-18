@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 /**
- * Keep a bookmark token in the browser address bar for the client to read,
- * but render the document without that query so the secret is not copied
- * into the HTML or the RSC payload.
+ * A leftover ?token= bookmark is not a credential. Strip it before render so
+ * the secret is not copied into HTML. The browser still sees the original URL
+ * until client script saves it and replaces the history entry.
  */
 function frameSafe(response: NextResponse) {
   response.headers.set("X-Frame-Options", "DENY");
