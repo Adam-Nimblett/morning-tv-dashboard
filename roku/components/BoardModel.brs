@@ -606,6 +606,32 @@ function countdownLabel(startMin as integer, endMin as integer, nowMin as intege
     return "In " + Str(hours).Trim() + "h " + Str(mins).Trim() + "m"
 end function
 
+function newestFirst(items as object, field as string) as object
+    remaining = []
+    for i = 0 to items.Count() - 1
+        remaining.Push(items[i])
+    end for
+    ordered = []
+    while remaining.Count() > 0
+        best = 0
+        bestStamp = parseIsoSeconds(aaGet(remaining[0], field))
+        for i = 1 to remaining.Count() - 1
+            stamp = parseIsoSeconds(aaGet(remaining[i], field))
+            if stamp > bestStamp then
+                best = i
+                bestStamp = stamp
+            end if
+        end for
+        ordered.Push(remaining[best])
+        nextRemaining = []
+        for i = 0 to remaining.Count() - 1
+            if i <> best then nextRemaining.Push(remaining[i])
+        end for
+        remaining = nextRemaining
+    end while
+    return ordered
+end function
+
 function nextEventIndex(items as object) as integer
     nowMin = localNow().GetHours() * 60 + localNow().GetMinutes()
     count = items.Count()

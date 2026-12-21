@@ -150,7 +150,8 @@ assert(board.body?.schedule?.[2]?.flag === "hard-block", "hard block");
 assert(board.body?.flaggedEmails?.length === 3, "email length");
 assert(board.body?.flaggedEmails?.[1]?.source === "Gmail", "gmail source");
 assert(board.body?.botUpdates?.length === 4, "bot length");
-assert(board.body?.botUpdates?.[0]?.bot === "Reed" && board.body?.botUpdates?.[0]?.needsAttention === true, "reed first");
+assert(board.body?.botUpdates?.[0]?.bot === "Grronkão", "newest bot first");
+assert(board.body?.botUpdates?.some((item) => item.bot === "Reed" && item.needsAttention === true), "reed still needs attention");
 assert(board.body?.botUpdates?.some((item) => item.bot === "Grronkão"), "grronkao");
 assert(Array.isArray(board.body?.customWidgets) && board.body.customWidgets.length === 0, "no custom widgets");
 assert(board.body?.settings?.tempUnit === "c", "default celsius");
@@ -214,7 +215,10 @@ if (!key) {
       weather: { location: "Tampa", condition: "Clear", icon: "clear", tempC: 19, highC: 24, lowC: 16 },
       dayType: "Studio Day · Remote",
       schedule: [{ time: "8:30", title: "Standup", flag: null }],
-      flaggedEmails: [{ sender: "Ada", source: "outlook", subject: "Call sheet" }],
+      flaggedEmails: [
+        { sender: "Ada", source: "outlook", subject: "Older call sheet", receivedAt: "2026-12-18T08:00:00-05:00" },
+        { sender: "Bea", source: "gmail", subject: "Newest note", receivedAt: "2026-12-18T11:30:00-05:00" },
+      ],
       customWidgets: [
         {
           id: "tide",
@@ -230,7 +234,8 @@ if (!key) {
   assert(snap.body?.isSample === false, "sample cleared");
   assert(snap.body?.weather?.tempC === 19, "snapshot temp");
   assert(snap.body?.dayType?.name === "Studio Day" && snap.body?.dayType?.mode === "Remote", "day type string");
-  assert(snap.body?.flaggedEmails?.[0]?.source === "Outlook", "source normalized");
+  assert(snap.body?.flaggedEmails?.[0]?.sender === "Bea" && snap.body?.flaggedEmails?.[0]?.source === "Gmail", "newest email first");
+  assert(snap.body?.flaggedEmails?.[1]?.source === "Outlook", "source normalized");
   assert(snap.body?.customWidgets?.[0]?.id === "tide", "widget from snapshot");
   assert(snap.body?.settings?.widgetOrder?.includes("tide"), "widget appended to order");
 

@@ -88,7 +88,7 @@ async function readBoard(): Promise<Board> {
     `select id, bot, summary, needs_attention, status_label, timestamp, expires_at, detail
      from bot_updates
      where expires_at is null or expires_at > now()
-     order by needs_attention desc, position asc, created_at asc`,
+     order by timestamp desc, bot asc`,
   );
   const widgets = await sql<WidgetRow>(
     "select id, type, title, subtitle, items from custom_widgets order by title asc",
@@ -101,7 +101,7 @@ async function readBoard(): Promise<Board> {
     weather: asWeather(state.weather),
     dayType: asDayType(state.day_type),
     schedule: asSchedule(state.schedule),
-    flaggedEmails: asEmails(state.flagged_emails),
+    flaggedEmails: sortEmails(asEmails(state.flagged_emails)),
     botUpdates: updates.map(asUpdate),
     customWidgets: widgets.map(asWidget).filter((widget): widget is CustomWidget => widget !== null),
     settings: asSettings(settings),
@@ -319,6 +319,19 @@ async function upsertWidgetRecord(widget: CustomWidget): Promise<{ ok: true } | 
     [widget.id],
   );
   return { ok: true };
+}
+
+function sortEmails(emails: FlaggedEmail[]): FlaggedEmail[] {
+  return emails
+    .map((email, index) => ({ email, index, at: email.receivedAt ? Date.parse(email.receivedAt) : Number.NaN }))
+    .sort((a, b) => {
+      const aOk = Number.isFinite(a.at);
+      const bOk = Number.isFinite(b.at);
+      if (aOk && bOk && a.at !== b.at) return b.at - a.at;
+      if (aOk !== bOk) return aOk ? -1 : 1;
+      return a.index - b.index;
+    })
+    .map((row) => row.email);
 }
 
 function sortWidgets(widgets: CustomWidget[], order: string[]): CustomWidget[] {
