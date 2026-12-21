@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { Board, BotUpdate, CustomWidget, FlaggedEmail, ScheduleItem, WidgetItem } from "@/lib/types";
 import { countLabel, formatSent, formatShortTime, needsLabel, visibleWidgetIds } from "@/lib/format";
 import { decorateSchedule } from "@/lib/present";
@@ -50,14 +51,21 @@ function Today({
   seenKeys: Set<string>;
   onOpen: (detail: BoardDetail) => void;
 }) {
-  const rows = decorateSchedule(board.schedule, now, board.timezone);
+  const decorated = decorateSchedule(board.schedule, now, board.timezone);
+  const rows = [...decorated.filter((row) => !row.past), ...decorated.filter((row) => row.past)];
+  const listRef = useRef<HTMLDivElement>(null);
+  const nextTitle = rows.find((row) => !row.past)?.item.title ?? "";
+  const anchorKey = `${board.lastSyncedAt ?? ""}|${nextTitle}|${rows.length}`;
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [anchorKey]);
   return (
     <section className="p" aria-label="Today">
       <div className="h">
         <b>Today</b>
         <i>{countLabel(board.schedule.length, "event", "events")}</i>
       </div>
-      <div className="rows">
+      <div className="rows" ref={listRef}>
         {rows.length === 0 ? <div className="empty">Nothing scheduled</div> : null}
         {rows.map((row, index) => (
           <button
@@ -94,15 +102,20 @@ function Flagged({
   timeZone: string;
   onOpen: (detail: BoardDetail) => void;
 }) {
-  const emails = board.flaggedEmails.slice(0, FLAGGED_LIMIT);
+  const emails = newestEmails(board.flaggedEmails).slice(0, FLAGGED_LIMIT);
   const extra = board.flaggedEmails.length - emails.length;
+  const listRef = useRef<HTMLDivElement>(null);
+  const stamp = emails.map((email) => `${email.receivedAt ?? ""}|${email.sender}|${email.subject}`).join("\n");
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [stamp, board.lastSyncedAt]);
   return (
     <section className="p" aria-label="Flagged">
       <div className="h">
         <b>Flagged</b>
         <i>{countLabel(board.flaggedEmails.length, "email", "emails")}</i>
       </div>
-      <div className="rows">
+      <div className="rows" ref={listRef}>
         {emails.length === 0 ? <div className="empty">No flagged mail</div> : null}
         {emails.map((email, index) => (
           <button className="r" key={`${email.sender}-${index}`} type="button" onClick={() => onOpen(emailDetail(email, timeZone))}>
@@ -130,16 +143,22 @@ function Bots({
   seenKeys: Set<string>;
   onOpen: (detail: BoardDetail) => void;
 }) {
-  const needs = board.botUpdates.filter((update) => update.needsAttention && !seenKeys.has(botSeenKey(update))).length;
+  const updates = newestBots(board.botUpdates);
+  const needs = updates.filter((update) => update.needsAttention && !seenKeys.has(botSeenKey(update))).length;
+  const listRef = useRef<HTMLDivElement>(null);
+  const stamp = updates.map((update) => `${update.id}|${update.timestamp}|${update.summary}|${update.detail ?? ""}`).join("\n");
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [stamp, board.lastSyncedAt]);
   return (
     <section className="p" aria-label="Grok Bots">
       <div className="h">
         <b>Grok Bots</b>
         <i>{needsLabel(needs)}</i>
       </div>
-      <div className="rows">
-        {board.botUpdates.length === 0 ? <div className="empty">No updates</div> : null}
-        {board.botUpdates.map((update) => {
+      <div className="rows" ref={listRef}>
+        {updates.length === 0 ? <div className="empty">No updates</div> : null}
+        {updates.map((update) => {
           const key = botSeenKey(update);
           const unread = update.needsAttention && !seenKeys.has(key);
           return (
@@ -187,6 +206,27 @@ function CustomPanel({
       {widget.type === "list" ? <ListItems widget={widget} seenKeys={seenKeys} onOpen={onOpen} /> : null}
     </section>
   );
+}
+
+function newestEmails(emails: FlaggedEmail[]): FlaggedEmail[] {
+  return emails
+    .map((email, index) => ({ email, index, at: email.receivedAt ? Date.parse(email.receivedAt) : Number.NaN }))
+    .sort((a, b) => {
+      const aOk = Number.isFinite(a.at);
+      const bOk = Number.isFinite(b.at);
+      if (aOk && bOk && a.at !== b.at) return b.at - a.at;
+      if (aOk !== bOk) return aOk ? -1 : 1;
+      return a.index - b.index;
+    })
+    .map((row) => row.email);
+}
+
+function newestBots(updates: BotUpdate[]): BotUpdate[] {
+  return [...updates].sort((a, b) => {
+    const delta = Date.parse(b.timestamp) - Date.parse(a.timestamp);
+    if (Number.isFinite(delta) && delta !== 0) return delta;
+    return a.bot.localeCompare(b.bot);
+  });
 }
 
 function rowClass(flag: ScheduleItem["flag"], phase: string): string {

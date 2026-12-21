@@ -35,6 +35,8 @@ sub init()
     m.todayStart = 0
     m.botStart = 0
     m.emailStart = 0
+    m.nextAnchor = ""
+    m.anchorToday = true
     m.detailOpen = false
     m.detailScroll = 0
     m.detailLines = []
@@ -554,6 +556,9 @@ sub handleFetchResult()
     m.hasBoard = true
     m.fetchFailed = false
     m.failDetail = ""
+    m.anchorToday = true
+    m.botStart = 0
+    if m.focusCol = 1 or m.focusCol = 2 then m.focusRow = 0
     ensureRefreshLoop(refreshSecondsOf(m.board))
     renderBoard()
     showBoard()
@@ -695,15 +700,47 @@ sub renderToday()
             if title <> "" or timeText <> "" then usable.Push(item)
         end if
     end for
+    nowMin = localNow().GetHours() * 60 + localNow().GetMinutes()
+    upcoming = []
+    finished = []
+    for i = 0 to usable.Count() - 1
+        item = usable[i]
+        startMin = clockMinutes(asString(aaGet(item, "time")))
+        endMin = -1
+        if startMin >= 0 then endMin = eventEndMinute(item, startMin)
+        if endMin >= 0 and nowMin >= endMin then
+            finished.Push(item)
+        else
+            upcoming.Push(item)
+        end if
+    end for
+    ordered = []
+    for i = 0 to upcoming.Count() - 1
+        ordered.Push(upcoming[i])
+    end for
+    for i = 0 to finished.Count() - 1
+        ordered.Push(finished[i])
+    end for
+    usable = ordered
     total = usable.Count()
     m.todayItems = usable
+    nextIndex = nextEventIndex(usable)
+    anchor = "done"
+    if upcoming.Count() > 0 then
+        anchor = asString(aaGet(upcoming[0], "time")) + "|" + asString(aaGet(upcoming[0], "title"))
+    end if
+    if m.anchorToday = true or anchor <> m.nextAnchor then
+        m.anchorToday = false
+        m.nextAnchor = anchor
+        m.todayStart = 0
+        if m.focusCol = 0 then m.focusRow = 0
+    end if
     fit = slotsFor(m.bodyH, m.scheduleRowH, total, panel.rowItems.Count())
     window = clampWindow(total, m.focusRow, fit, m.todayStart)
     if m.focusCol <> 0 then window = clampWindow(total, 0, fit, m.todayStart)
     if m.focusCol = 0 then m.focusRow = window.focus
     m.todayStart = window.start
     shown = window.shown
-    nextIndex = nextEventIndex(usable)
     nowMin = localNow().GetHours() * 60 + localNow().GetMinutes()
     if total = 0 then
         panel.emptyLabel.text = "No events today"
@@ -803,6 +840,7 @@ sub renderBots()
             end if
         end if
     end for
+    usable = newestFirst(usable, "timestamp")
     total = usable.Count()
     m.botItems = usable
     fit = slotsFor(m.bodyH, m.botRowH, total, panel.rowItems.Count())
@@ -880,6 +918,7 @@ sub renderEmails()
             if sender <> "" or subject <> "" then usable.Push(item)
         end if
     end for
+    usable = newestFirst(usable, "receivedAt")
     full = usable.Count()
     total = full
     if total > 5 then total = 5
