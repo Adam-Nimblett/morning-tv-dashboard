@@ -191,11 +191,13 @@ end sub
 
 function buildPanel(title as string) as object
     root = CreateObject("roSGNode", "Group")
-    border = CreateObject("roSGNode", "Rectangle")
-    border.color = colorLine()
+    border = CreateObject("roSGNode", "Poster")
+    border.uri = "pkg:/images/round_stroke.9.png"
+    border.loadDisplayMode = "scaleToFill"
     border.blendingEnabled = true
-    fill = CreateObject("roSGNode", "Rectangle")
-    fill.color = colorPanel()
+    fill = CreateObject("roSGNode", "Poster")
+    fill.uri = "pkg:/images/round_panel.9.png"
+    fill.loadDisplayMode = "scaleToFill"
     fill.blendingEnabled = true
     root.appendChild(border)
     root.appendChild(fill)
@@ -245,7 +247,7 @@ sub addScheduleRows(panel as object, count as integer)
         group.visible = false
         focus = makeFocus(group)
         rule = makeRule(group)
-        timeLabel = makeRowLabel(group, m.fontTime, colorMuted(), "left", false, 1)
+        timeLabel = makeRowLabel(group, m.fontTime, colorMuted(), "left", true, 2)
         dot = makeDot(group)
         titleLabel = makeRowLabel(group, m.fontRow, colorPrimary(), "left", true, 2)
         tagLabel = makeRowLabel(group, m.fontSmall, colorMuted(), "left", false, 1)
@@ -309,8 +311,9 @@ sub addEmailRows(panel as object, count as integer)
 end sub
 
 function makeFocus(parent as object) as object
-    focus = CreateObject("roSGNode", "Rectangle")
-    focus.color = colorFocus()
+    focus = CreateObject("roSGNode", "Poster")
+    focus.uri = "pkg:/images/round_focus.9.png"
+    focus.loadDisplayMode = "scaleToFill"
     focus.blendingEnabled = true
     focus.visible = false
     focus.width = 520
@@ -348,14 +351,14 @@ function makeRowLabel(parent as object, font as object, color as string, align a
 end function
 
 sub buildCustomBar()
-    border = CreateObject("roSGNode", "Rectangle")
-    border.color = colorLine()
+    border = CreateObject("roSGNode", "Poster")
+    border.uri = "pkg:/images/round_stroke.9.png"
+    border.loadDisplayMode = "scaleToFill"
     border.blendingEnabled = true
-    fill = CreateObject("roSGNode", "Rectangle")
-    fill.color = colorPanel()
+    fill = CreateObject("roSGNode", "Poster")
+    fill.uri = "pkg:/images/round_panel.9.png"
+    fill.loadDisplayMode = "scaleToFill"
     fill.blendingEnabled = true
-    applyRound(border, 24)
-    applyRound(fill, 22)
     m.customBar.appendChild(border)
     m.customBar.appendChild(fill)
     titleLabel = CreateObject("roSGNode", "Label")
@@ -769,11 +772,11 @@ sub renderToday()
             place(row.focus, 16, 4, m.panelW - 32, m.scheduleRowH - 8)
             row.focus.visible = m.focusCol = 0 and dataIndex = m.focusRow
             place(row.rule, 28, 0, innerW, 1)
-            place(row.timeLabel, 28, 10, 120, 70)
-            row.timeLabel.text = asString(aaGet(item, "time"))
-            row.dot.translation = [156, 36]
+            place(row.timeLabel, 28, 8, 156, 78)
+            row.timeLabel.text = formatEventLines(asString(aaGet(item, "time")), asString(aaGet(item, "endTime")))
+            row.dot.translation = [188, 36]
             row.dot.visible = blocked and not isSeen(eventSeenKey(item))
-            titleX = 180
+            titleX = 212
             titleW = m.panelW - titleX - 24
             countdown = ""
             if dataIndex = nextIndex then countdown = countdownLabel(startMin, endMin, nowMin)
@@ -1164,10 +1167,12 @@ end function
 
 sub paintCustomFocus()
     if m.customBorder = invalid then return
-    if m.focusCol = 3 then
-        m.customBorder.color = "0xF8FAFC88"
-    else
-        m.customBorder.color = colorLine()
+    if m.customBorder.hasField("blendColor") then
+        if m.focusCol = 3 then
+            m.customBorder.blendColor = "0xF8FAFCFF"
+        else
+            m.customBorder.blendColor = "0xFFFFFFFF"
+        end if
     end if
 end sub
 
@@ -1182,9 +1187,7 @@ sub openDetail()
         kicker = "Today"
         title = asString(aaGet(item, "title"))
         lines = []
-        span = asString(aaGet(item, "time"))
-        ending = asString(aaGet(item, "endTime"))
-        if ending <> "" then span = span + " – " + ending
+        span = formatEventSpan(asString(aaGet(item, "time")), asString(aaGet(item, "endTime")))
         if span <> "" then lines.Push(span)
         location = asString(aaGet(item, "location"))
         if location <> "" then lines.Push(location)
@@ -1330,8 +1333,10 @@ sub buildOverlays()
     veil.color = "0x05070BD8"
     veil.blendingEnabled = true
     m.detailRoot.appendChild(veil)
-    card = CreateObject("roSGNode", "Rectangle")
-    card.color = "0x10151EF0"
+    card = CreateObject("roSGNode", "Poster")
+    card.uri = "pkg:/images/round_card.9.png"
+    card.loadDisplayMode = "scaleToFill"
+    card.blendingEnabled = true
     card.translation = [240, 150]
     card.width = 1440
     card.height = 780

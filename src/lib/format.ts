@@ -49,6 +49,49 @@ export function formatSync(iso: string, timeZone: string): string {
   return `${part(parts, "hour")}:${part(parts, "minute")} ${part(parts, "dayPeriod").toUpperCase()}`;
 }
 
+export function isAllDay(time: string): boolean {
+  const clean = time.trim().toLowerCase().replace(/[\s_-]+/g, "");
+  return clean === "allday";
+}
+
+/** Clock time with AM/PM. Bare hours before 8 are afternoon, matching the board's schedule parser. */
+export function formatEventClock(time: string): string {
+  if (isAllDay(time)) return "All Day";
+  const parsed = parseEventClock(time);
+  if (!parsed) return time.trim();
+  const hour12 = parsed.hour % 12 === 0 ? 12 : parsed.hour % 12;
+  const minute = String(parsed.minute).padStart(2, "0");
+  return `${hour12}:${minute} ${parsed.hour >= 12 ? "PM" : "AM"}`;
+}
+
+export function formatEventLines(time: string, endTime?: string): string {
+  if (isAllDay(time)) return "All Day";
+  const start = formatEventClock(time);
+  if (!endTime?.trim() || isAllDay(endTime)) return start;
+  return `${start}\n${formatEventClock(endTime)}`;
+}
+
+export function formatEventSpan(time: string, endTime?: string): string {
+  if (isAllDay(time)) return "All Day";
+  const start = formatEventClock(time);
+  if (!endTime?.trim() || isAllDay(endTime)) return start;
+  return `${start} – ${formatEventClock(endTime)}`;
+}
+
+function parseEventClock(time: string): { hour: number; minute: number } | null {
+  const match = /^(\d{1,2}):(\d{2})\s*(am|pm)?$/i.exec(time.trim());
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const suffix = match[3]?.toLowerCase();
+  if (hour > 23 || minute > 59) return null;
+  if (suffix === "pm" && hour < 12) hour += 12;
+  else if (suffix === "am" && hour === 12) hour = 0;
+  else if (!suffix && hour < 8) hour += 12;
+  if (hour > 23) return null;
+  return { hour, minute };
+}
+
 export function formatShortTime(iso: string, timeZone: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
