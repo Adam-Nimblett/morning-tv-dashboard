@@ -174,7 +174,11 @@
   max-height: 78%;
   overflow: auto;
   padding: 28px 32px;
-  border-radius: 24px;
+  border-radius: 32px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28);
   background: rgba(8, 12, 20, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #f8fafc;
@@ -196,7 +200,7 @@
   margin-top: 12px;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: transparent;
   color: #f8fafc;
@@ -233,13 +237,17 @@
   backdrop-filter: blur(28px) saturate(140%);
   -webkit-backdrop-filter: blur(28px) saturate(140%);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-  border-radius: 26px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 1px 0 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+  border-radius: 36px;
   padding: 30px 36px 14px;
   display: flex;
   flex-direction: column;
 }
-.dock.crowded .p { padding: 16px 22px 8px; border-radius: 22px; }
+.dock.crowded .p { padding: 16px 22px 8px; border-radius: 30px; }
 .h {
   display: flex;
   justify-content: space-between;
@@ -287,21 +295,26 @@ button.r, button.row-btn {
   cursor: pointer;
 }
 button.r:focus-visible, .is-next {
-  outline: 1px solid rgba(248, 250, 252, 0.72);
-  outline-offset: -6px;
-  background: rgba(248, 250, 252, 0.06);
+  outline: none;
+  border-radius: 18px;
+  background: rgba(248, 250, 252, 0.08);
+  box-shadow:
+    inset 0 0 0 1px rgba(248, 250, 252, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .is-past .n, .is-past .t, .is-past .sub { color: rgba(205, 218, 240, 0.48); }
 .countdown { color: rgba(255, 214, 160, 0.96); font-weight: 600; }
 .l1 { display: flex; align-items: baseline; gap: 16px; min-width: 0; }
 .t {
-  width: 84px;
+  width: 168px;
   flex: none;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 560;
+  line-height: 1.2;
+  white-space: pre-line;
   color: rgba(232, 240, 255, 0.88);
 }
-.dock.crowded .t { width: 64px; font-size: 18px; }
+.dock.crowded .t { width: 118px; font-size: 15px; }
 .n {
   font-size: 27px;
   font-weight: 580;
@@ -336,8 +349,8 @@ button.r:focus-visible, .is-next {
   font-weight: 580;
 }
 .dock.crowded .sub { font-size: 14px; margin-top: 3px; -webkit-line-clamp: 1; }
-.indent { padding-left: 100px; }
-.dock.crowded .indent { padding-left: 80px; }
+.indent { padding-left: 184px; }
+.dock.crowded .indent { padding-left: 134px; }
 .muted .n, .muted .t { color: rgba(205, 218, 240, 0.82); }
 .meta {
   margin-left: auto;
@@ -509,15 +522,15 @@ button.r:focus-visible, .is-next {
   gap: 14px;
   padding: 22px 16px 8px;
 }
-.is-stack .p { padding: 20px 18px 8px; border-radius: 22px; }
+.is-stack .p { padding: 20px 18px 8px; border-radius: 28px; }
 .is-stack .r { flex: none; padding: 13px 0; }
 .is-stack .n { font-size: 19px; }
-.is-stack .t { width: 68px; font-size: 17px; }
+.is-stack .t { width: 132px; font-size: 16px; }
 .is-stack .sub { font-size: 16px; }
 .is-stack .sub.subject { font-size: 18px; }
 .is-stack .h b { font-size: 20px; }
 .is-stack .h i, .is-stack .meta { font-size: 15px; }
-.is-stack .indent { padding-left: 80px; }
+.is-stack .indent { padding-left: 148px; }
 .is-stack .empty { min-height: 52px; font-size: 16px; }
 .is-stack .more { font-size: 15px; padding: 10px 0 4px; }
 .is-stack .mv { font-size: 28px; }
@@ -567,12 +580,13 @@ button.r:focus-visible, .is-next {
   .is-stack .sub { font-size: 17px; }
   .is-stack .sub.subject { font-size: 19px; }
   .is-stack .h b { font-size: 21px; }
-  .is-stack .t { font-size: 18px; }
+  .is-stack .t { font-size: 16px; }
 }
 
 @media (min-width: 1280px) {
   .viewport:not(.is-stack) .n { font-size: 36px; }
-  .viewport:not(.is-stack) .t { font-size: 34px; }
+  .viewport:not(.is-stack) .t { width: 250px; font-size: 28px; }
+  .viewport:not(.is-stack) .indent { padding-left: 266px; }
   .viewport:not(.is-stack) .sub { font-size: 28px; }
   .viewport:not(.is-stack) .sub.subject { font-size: 32px; }
   .viewport:not(.is-stack) .h b { font-size: 34px; }
@@ -587,7 +601,8 @@ button.r:focus-visible, .is-next {
   .viewport:not(.is-stack) .foot { font-size: 20px; }
   .viewport:not(.is-stack) .more { font-size: 20px; }
   .viewport:not(.is-stack) .dock.crowded .n { font-size: 20px; }
-  .viewport:not(.is-stack) .dock.crowded .t { font-size: 18px; }
+  .viewport:not(.is-stack) .dock.crowded .t { width: 168px; font-size: 18px; }
+  .viewport:not(.is-stack) .dock.crowded .indent { padding-left: 184px; }
   .viewport:not(.is-stack) .dock.crowded .sub { font-size: 16px; }
   .viewport:not(.is-stack) .dock.crowded .sub.subject { font-size: 18px; }
   .viewport:not(.is-stack) .dock.crowded .h b { font-size: 22px; }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { Board, BotUpdate, CustomWidget, FlaggedEmail, ScheduleItem, WidgetItem } from "@/lib/types";
-import { countLabel, formatSent, formatShortTime, needsLabel, visibleWidgetIds } from "@/lib/format";
+import { countLabel, formatEventLines, formatEventSpan, formatSent, formatShortTime, needsLabel, visibleWidgetIds } from "@/lib/format";
 import { decorateSchedule } from "@/lib/present";
 import { botSeenKey, eventSeenKey, widgetSeenKey } from "@/lib/seen";
 
@@ -75,7 +75,7 @@ function Today({
             onClick={() => onOpen(eventDetail(row.item, row.countdown))}
           >
             <div className="l1">
-              <div className="t">{row.item.time}</div>
+              <div className="t">{formatEventLines(row.item.time, row.item.endTime)}</div>
               <div className="n">
                 {row.item.flag === "hard-block" && !seenKeys.has(eventSeenKey(row.item)) ? <span className="dot" /> : null}
                 {row.item.title}
@@ -238,7 +238,7 @@ function rowClass(flag: ScheduleItem["flag"], phase: string): string {
 }
 
 function eventDetail(item: ScheduleItem, countdown: string): BoardDetail {
-  const when = item.endTime ? `${item.time} – ${item.endTime}` : item.time;
+  const when = formatEventSpan(item.time, item.endTime);
   return {
     kicker: "Today",
     title: item.title,

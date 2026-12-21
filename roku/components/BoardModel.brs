@@ -563,6 +563,43 @@ function clampWindow(total as integer, focus as integer, slots as integer, start
     return result
 end function
 
+function isAllDay(text as string) as boolean
+    clean = LCase(trimText(text))
+    clean = clean.Replace(" ", "")
+    clean = clean.Replace("-", "")
+    clean = clean.Replace("_", "")
+    return clean = "allday"
+end function
+
+function formatEventClock(text as string) as string
+    if isAllDay(text) then return "All Day"
+    minutes = clockMinutes(text)
+    if minutes < 0 then return trimText(text)
+    hour = Int(minutes / 60)
+    minute = minutes - (hour * 60)
+    period = "AM"
+    if hour >= 12 then period = "PM"
+    hour12 = hour mod 12
+    if hour12 = 0 then hour12 = 12
+    return Str(hour12).Trim() + ":" + pad2(minute) + " " + period
+end function
+
+function formatEventLines(timeText as string, endText as string) as string
+    if isAllDay(timeText) then return "All Day"
+    startText = formatEventClock(timeText)
+    if trimText(endText) = "" then return startText
+    if isAllDay(endText) then return startText
+    return startText + Chr(10) + formatEventClock(endText)
+end function
+
+function formatEventSpan(timeText as string, endText as string) as string
+    if isAllDay(timeText) then return "All Day"
+    startText = formatEventClock(timeText)
+    if trimText(endText) = "" then return startText
+    if isAllDay(endText) then return startText
+    return startText + " – " + formatEventClock(endText)
+end function
+
 function clockMinutes(text as string) as integer
     clean = trimText(text)
     if Len(clean) < 3 then return -1

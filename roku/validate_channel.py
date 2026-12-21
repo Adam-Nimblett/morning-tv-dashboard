@@ -22,7 +22,7 @@ REQUIRED_MANIFEST = {
     "title": "Morning Board",
     "major_version": "1",
     "minor_version": "0",
-    "build_version": "6",
+    "build_version": "7",
     "ui_resolutions": "fhd",
     "mm_icon_focus_hd": "pkg:/images/channel-poster_hd.png",
     "mm_icon_focus_sd": "pkg:/images/channel-poster_sd.png",
@@ -41,6 +41,10 @@ IMAGE_SPECS = {
     "images/scrim_fhd.png": ("png", 1920, 1080, 6),
     "images/tvos-backdrop.jpg": ("jpeg", 1920, 1080, None),
     "images/dot_amber.png": ("png", 32, 32, 6),
+    "images/round_panel.9.png": ("png", 98, 98, None),
+    "images/round_stroke.9.png": ("png", 98, 98, None),
+    "images/round_focus.9.png": ("png", 66, 66, None),
+    "images/round_card.9.png": ("png", 98, 98, None),
 }
 
 BLOCK_OPEN = {
